@@ -7,7 +7,7 @@ import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, timeOnBizDay } from '../bizday.js';
 import {
   KINDS, KIND_NOMI, KIND_REGULAR, KIND_EVENT, KIND_TANPIN, METHODS, ST_OUT, ST_DEL, REGULAR_PRICES,
-  regularUnit, isUnitEvent, eventPeople, extrasTotal, total, label, nextNo, daySummary,
+  regularUnit, nomiUnit, isUnitEvent, eventPeople, extrasTotal, total, label, nextNo, daySummary,
   lateVisitPatch, lateClosingPatch, lateSnap, inLateRange, LATE_VERSION, LATE_REASONS
 } from '../calc.js';
 import { openSheet, pickReason, seg, stepper } from '../ui.js';
@@ -66,7 +66,7 @@ export function openLateVisit(app, { date, visit = null }) {
     msg: ''
   };
   if (visit) {
-    if (visit.kind === KIND_NOMI) s.unit = Number(visit.people) ? Math.round(Number(visit.base) / Number(visit.people)) || defaultUnit(KIND_NOMI) : defaultUnit(KIND_NOMI);
+    if (visit.kind === KIND_NOMI) s.unit = nomiUnit(visit, S) || defaultUnit(KIND_NOMI); // プラン（3,000円・4,000円など）
     else if (visit.kind === KIND_REGULAR) s.unit = regularUnit(visit) || '';
     else if (unitEv) s.unit = Number(visit.unitPrice);
   } else s.unit = defaultUnit(s.kind);

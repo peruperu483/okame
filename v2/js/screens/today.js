@@ -142,7 +142,7 @@ export function renderToday(root, app) {
         h('div', { class: 'drow-time num' }, v.outAt ? fmtHM(v.outAt) : ''),
         h('div', { class: 'drow-main' },
           h('div', { class: 'drow-name' }, `${label(v)}　${v.people}名`),
-          h('div', { class: 'small muted2' }, (v.kind === '常連' ? unitLabel(v) : `${v.kind}` + (unitLabel(v) ? `（${unitLabel(v)}）` : '')) + `・${payLabel(v)}`)),
+          h('div', { class: 'small muted2' }, (v.kind === '常連' ? unitLabel(v) : `${v.kind}` + (unitLabel(v, app.settings) ? `（${unitLabel(v, app.settings)}）` : '')) + `・${payLabel(v)}`)),
         h('b', { class: 'num' }, yen(total(v))),
         late ? h('button', { class: 'btn btn-xs', onclick: () => openLateVisit(app, { date: st.date, visit: v }) }, '直す') : null,
         canEdit ? h('button', { class: 'btn btn-xs', onclick: () => undo(v) }, '店内に戻す') : null))

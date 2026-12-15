@@ -15,6 +15,9 @@ export const KIND_EVENT = 'イベント';
 export const KIND_REGULAR = '常連'; // 1人の料金（設定 regularPrices）×人数。時間と延長は飲み放題と同じ。売上は支払い方法で数える
 export const KINDS = [KIND_NOMI, KIND_REGULAR, KIND_TANPIN, KIND_EVENT];
 export const REGULAR_PRICES = [1500, 2000, 2500]; // 設定がないとき（古いGAS）の常連の料金のボタン
+// 飲み放題のプラン（1人の料金）。ボタンは固定（設定で変えられるようにするのは今後の検討。2026-12-15 林）。「その他」は手打ち
+export const NOMI_PLANS = [3000, 4000];
+export const NOMI_NONALC_PRICE = 3000; // ノンアルの人の料金。上のプラン（4,000円など）でも、飲まない人はこの料金
 export const METHODS = ['現金', 'キャッシュレス', 'ポイント'];
 export const ST_IN = '店内';
 export const ST_OUT = '退店';
@@ -33,6 +36,9 @@ export const LINE_KINDS = [LINE_BUY, LINE_STAFF, LINE_PETTY, LINE_BACK];
 export const EXTRA_ADD = '追加';
 export const EXTRA_EXT = '延長';
 export const EXTRA_PEOPLE = '人数'; // イベントの卓の −／＋（delta：±1。金額は0で、基本の金額＝人数×単価を計算し直す）
+// 飲み放題の上のプランの組にいるノンアルの人（count：人数・unit：ノンアルの料金・amount：−（プラン − ノンアルの料金）×人数）。1組に1件（直すときは同じIDで上書き）
+// 基本の金額は 人数×プランのまま、この追加で差額を引く（GASは 合計＝基本＋追加 で計算するので、GASを変えずに済む）
+export const EXTRA_NONALC = 'ノンアル';
 // 卓の追加の種類（注文の種類。追加の記録の cat）。前の版の追加（種類なし）は「その他」として数える
 export const ORDER_OTHER = 'その他';
 export const ORDER_KINDS = ['キャストドリンク', 'ビール', '日本酒', 'その他飲食', ORDER_OTHER];
@@ -74,15 +80,50 @@ export function regularUnit(v) {
   if (n(v.unitPrice) > 0) return n(v.unitPrice);
   return n(v.people) ? Math.round(n(v.base) / n(v.people)) : 0;
 }
-/** 明細の「¥5,000 × 22人」（イベント）・「常連 ¥2,000 × 3人」 */
-export function unitLabel(v) {
+/** 飲み放題の1人の料金（プラン）。前の版の組（プランの記録なし）は、基本の金額÷人数 */
+export function nomiUnit(v, s) {
+  if (n(v.unitPrice) > 0) return n(v.unitPrice);
+  return n(v.people) ? Math.round(n(v.base) / n(v.people)) : n(s?.nomiPrice);
+}
+/** ノンアルの人数（飲み放題の上のプランの組だけ） */
+export const nonAlcCount = v => live(v.extras).filter(x => x.type === EXTRA_NONALC).reduce((a, x) => a + n(x.count), 0);
+/** ノンアルを出すか：飲み放題で、プランがノンアルの料金より高いとき */
+export const canNonAlc = unit => n(unit) > NOMI_NONALC_PRICE;
+/** ノンアルで引く額（1人あたり）＝ プラン − ノンアルの料金 */
+export const nonAlcDiscount = unit => Math.max(0, n(unit) - NOMI_NONALC_PRICE);
+/**
+ * ノンアルの人数を決めた追加の配列を返す。同じ組の前のノンアルは同じIDで上書きし、0人なら消した印を付ける
+ * プランがノンアルの料金以下なら、ノンアルはなし（0人）
+ */
+export function withNonAlc(extras, unit, count, mkId, at) {
+  const c = canNonAlc(unit) ? Math.max(0, Math.floor(n(count))) : 0;
+  const arr = extras || [];
+  const cur = arr.find(x => x && !x.del && x.type === EXTRA_NONALC);
+  const rec = { type: EXTRA_NONALC, count: c, unit: NOMI_NONALC_PRICE, amount: -nonAlcDiscount(unit) * c };
+  if (cur) return arr.map(x => (x === cur ? (c ? { ...x, ...rec } : { ...x, del: true }) : (x && !x.del && x.type === EXTRA_NONALC ? { ...x, del: true } : x)));
+  return c ? [...arr, { id: mkId(), ...rec, at }] : arr;
+}
+/** 飲み放題の入店の金額 ＝ 人数×プラン − ノンアルの差額×ノンアルの人数 */
+export function nomiAmount(people, unit, nonAlc = 0) {
+  return n(people) * n(unit) - nonAlcDiscount(unit) * (canNonAlc(unit) ? Math.min(n(nonAlc), n(people)) : 0);
+}
+
+/** 明細の「¥5,000 × 22人」（イベント）・「常連 ¥2,000 × 3人」・「¥4,000 × 5人 ＋ ノンアル ¥3,000 × 1人」（飲み放題は3,000円のプランなら空） */
+export function unitLabel(v, s) {
   if (v.kind === KIND_REGULAR) return `常連 ${yen(regularUnit(v))} × ${n(v.people)}人`;
+  if (v.kind === KIND_NOMI) {
+    const u = nomiUnit(v, s), na = nonAlcCount(v);
+    if (!(n(v.unitPrice) > 0) || (u === NOMI_PLANS[0] && !na)) return '';
+    const drink = n(v.people) - na;
+    if (!na) return `${yen(u)} × ${n(v.people)}人`;
+    return (drink > 0 ? `${yen(u)} × ${drink}人 ＋ ` : '') + `ノンアル ${yen(NOMI_NONALC_PRICE)} × ${na}人`;
+  }
   return isUnitEvent(v) ? `${yen(v.unitPrice)} × ${eventPeople(v)}人` : '';
 }
 
-/** 入店のときの基本の金額。飲み放題＝人数×料金、イベント＝団体の合計（人数×単価。amount に合計）、常連＝人数×1人の料金（amount に1人の料金）、単品＝0円 */
+/** 入店のときの基本の金額。飲み放題＝人数×プラン（amount にプラン。なければ設定の料金）、イベント＝団体の合計（人数×単価。amount に合計）、常連＝人数×1人の料金（amount に1人の料金）、単品＝0円 */
 export function baseAmount(kind, people, s, amount = 0) {
-  if (kind === KIND_NOMI) return n(people) * n(s.nomiPrice);
+  if (kind === KIND_NOMI) return n(people) * (n(amount) > 0 ? n(amount) : n(s.nomiPrice));
   if (kind === KIND_REGULAR) return n(people) * n(amount);
   if (kind === KIND_EVENT) return n(amount);
   return 0;
@@ -100,6 +141,8 @@ export const markDeleted = (arr, id) => (arr || []).map(x => (x.id === id ? { ..
 export const markAllDeleted = arr => (arr || []).map(x => ({ ...x, del: true }));
 
 export const extrasTotal = v => liveExtras(v).reduce((a, x) => a + n(x.amount), 0);
+/** 追加・延長だけの合計（ノンアルの差額は入れない。カードの「追加 ¥○」用） */
+export const addsTotal = v => liveExtras(v).filter(x => x.type !== EXTRA_NONALC).reduce((a, x) => a + n(x.amount), 0);
 export const total = v => n(v.base) + extrasTotal(v);
 export const paidTotal = v => livePays(v).reduce((a, p) => a + n(p.amount), 0);
 export const remaining = v => Math.max(0, total(v) - paidTotal(v));
@@ -178,9 +221,29 @@ export function orderSums(visits) {
 /** 追加・延長の明細の名前：「ビール」「その他」「花束」（その他で名前を入れたとき）「延長2時間 ×3人」 */
 export function extraLabel(x) {
   if (x.type === EXTRA_ADD) return orderKind(x) === ORDER_OTHER ? (x.name || ORDER_OTHER) : x.cat;
+  if (x.type === EXTRA_NONALC) return `ノンアル ×${n(x.count)}人`;
   if (x.type !== EXTRA_EXT) return '追加';
   return `${x.label || '延長'}` + (n(x.count) > 0 ? ` ×${n(x.count)}人` : '');
 }
+
+/**
+ * 足したものの表示：同じ追加（種類・名前・金額が同じ）は1行にまとめる（記録は1杯ずつのまま。月次の件数と2台の同時入力が狂わないように）
+ * 延長は1件ずつ。人数（イベントの −／＋）とノンアルは出さない（金額の行に出す）。並びは最初に足した順
+ * @returns {{key: string, x: object, items: object[], count: number, unit: number, amount: number, add: boolean}[]}
+ */
+export const extraKey = x => (x.type === EXTRA_ADD ? `追加|${extraLabel(x)}|${n(x.amount)}` : `id|${x.id}`);
+export function groupExtras(v) {
+  const map = new Map();
+  for (const x of liveExtras(v)) {
+    if (x.type === EXTRA_PEOPLE || x.type === EXTRA_NONALC) continue;
+    const k = extraKey(x);
+    const g = map.get(k) || { key: k, x, items: [], count: 0, unit: n(x.amount), amount: 0, add: x.type === EXTRA_ADD };
+    g.items.push(x); g.count += 1; g.amount += n(x.amount);
+    map.set(k, g);
+  }
+  return [...map.values()];
+}
+export const QTY_MAX = 15; // 個数の選択肢（1〜15個。それより多く足したときは、その数まで出す）
 
 /** 飲み放題の時間（延長を足した合計・分） */
 export function nomiMinutes(v, s) {
@@ -402,12 +465,12 @@ export function lateVisitPatch(v, input, s, mkId, nowStamp) {
   const paid = pays.reduce((a, p) => a + Number(p.amount), 0);
   if (paid !== tot) return { ok: false, error: paid < tot ? `受け取りがあと ${yen(tot - paid)} 足りません。` : `受け取りが ${yen(paid - tot)} 多いです。` };
   const unit = Number(input.unit) || 0;
-  const hasUnit = kind === KIND_REGULAR || kind === KIND_EVENT;
+  const hasUnit = kind === KIND_REGULAR || kind === KIND_EVENT || kind === KIND_NOMI;
   if (v == null && kind === KIND_REGULAR && !(unit > 0)) return { ok: false, error: '常連は、1人の料金を選んでください。' };
   if (v == null && kind === KIND_EVENT && !(unit > 0)) return { ok: false, error: 'イベントは、1人の単価を入れてください。' };
   const consistent = hasUnit && unit > 0 && tot === people * unit + extras;
   const patch = { name: String(input.name || '').trim(), people, base: tot - extras, total: tot };
-  if (kind === KIND_REGULAR) patch.unitPrice = consistent ? unit : '';
+  if (kind === KIND_REGULAR || kind === KIND_NOMI) patch.unitPrice = consistent ? unit : ''; // 飲み放題はプランの料金（合わなければ持たない＝基本の金額÷人数で出す）
   if (kind === KIND_EVENT) {
     if (consistent) {
       const adj = unitEv ? eventPeople(v) - n(v.basePeople) : 0; // −／＋で足し引きした人数

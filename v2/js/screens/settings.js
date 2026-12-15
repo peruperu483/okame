@@ -70,7 +70,7 @@ function renderForm(root, app) {
       h('button', { class: 'btn', onclick: () => { app.auth.lock(); toast('ロックしました'); } }, 'ロックする')),
 
     card('料金と時間',
-      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円'),
+      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円', '入店のときのプランは 3,000円・4,000円・その他（手打ち）。ここは、プランを持たない前の版の組の計算に使います。'),
       num('飲み放題の時間', () => draft.nomiMinutes, x => { draft.nomiMinutes = x; }, '分'),
       num('ラストオーダーの知らせ', () => draft.lastOrderMinutes, x => { draft.lastOrderMinutes = x; }, '分前', '飲み放題の残りがこの時間になったら、カードの色を変えます。'),
       num('営業日の切り替え', () => draft.bizDayCutoffHour, x => { draft.bizDayCutoffHour = x; }, '時', 'この時刻より前は、前日の営業日として数えます（例：12なら、深夜1時の会計は前日の営業）。'),

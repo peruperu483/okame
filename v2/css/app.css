@@ -343,10 +343,33 @@ body.has-upd { --upd-h: 52px; }
 .det-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .det-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; overflow: auto; }
 .det-box h3 { font-size: 17px; }
+.det-panel, .det-box, .pane, .entry { overscroll-behavior: contain; } /* 端までスクロールしても、外側の画面が一緒に動いて跳ねないように */
 .xlist { display: flex; flex-direction: column; gap: 4px; }
 .xrow { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 8px; }
 .xrow.editing { background: var(--accent-weak); }
 .xlabel { flex-grow: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 同じ追加をまとめた行の個数（押すと1〜15個から選ぶ）と、その行の合計 */
+.xgrp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "lab lab lab sum" "qty . fix del"; gap: 4px; padding: 6px 2px; border-bottom: 1px solid #EFEFEC; border-radius: 0; }
+.xgrp:last-child { border-bottom: none; }
+.xgrp .xlabel { grid-area: lab; min-width: 0; }
+.xgrp .xsum { grid-area: sum; align-self: center; }
+.xgrp .xqty { grid-area: qty; }
+.xgrp .btn:not(.danger) { grid-area: fix; }
+.xgrp .btn.danger { grid-area: del; }
+.xgrp .btn { padding: 0 10px; }
+/* 欄が広いとき（縦向き・大きい画面）は1段（行を高くしない） */
+.det-box { container-type: inline-size; }
+@container (min-width: 420px) {
+  .xgrp { grid-template-columns: minmax(0, 1fr) auto auto auto auto; grid-template-areas: "lab qty sum fix del"; align-items: center; padding: 2px; }
+}
+.xqty { width: auto; min-width: 66px; min-height: 44px; padding: 0 22px 0 8px; font-size: 16px; font-weight: 700; text-align: center;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23555' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 7px center; flex-shrink: 0; }
+.xsum { min-width: 64px; text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.na-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.na-box .lab { margin: 0; line-height: 1.35; }
+.na-box .stepper { gap: 6px; }
+.na-box .stepper-btn { width: 56px; min-height: 56px; }
+.na-box .stepper-num { min-width: 40px; font-size: 26px; }
 .quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .quick .btn { padding: 0 4px; }
 /* 卓の追加：種類（キャストドリンク・ビール…）を押すと、その金額のボタンが出る */
@@ -374,6 +397,7 @@ body.has-upd { --upd-h: 52px; }
   .page.store { height: calc(100dvh - var(--top-h) - var(--upd-h, 0px)); padding: 20px; display: flex; }
   .store-grid { flex-direction: row; gap: 20px; flex: 1; min-height: 0; width: 100%; }
   .entry { width: 340px; flex-shrink: 0; overflow: auto; }
+  .entry .btn-enter { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; box-shadow: 0 -10px 0 var(--bg); } /* 欄が長くなっても「入店する」はいつも見える */
   .size-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .store-area { flex: 1; }
   .panes { flex: 1; min-height: 0; align-items: stretch; }

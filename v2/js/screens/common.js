@@ -90,20 +90,31 @@ export function subHead(title, sub, extra) {
 /**
  * イベントの1人の単価：3,000円・4,000円・5,000円のボタン（設定 eventUnitPrices）と手打ちの欄。el.value() で今の値（未入力は ''）
  */
-export function unitPicker(app, value, onChange, prices) {
+/**
+ * 1人の単価・料金のボタン＋手打ち。other：ボタンの最後に「その他」を置き、押したときだけ手打ちの欄を出す（飲み放題のプラン）
+ * el.value() で今の値（空なら ''）
+ */
+export function unitPicker(app, value, onChange, prices, { other = false } = {}) {
   const opts = (prices || app.settings?.eventUnitPrices || [3000, 4000, 5000]).map(Number); // prices：常連の料金（設定 regularPrices）など
   let cur = value === '' || value == null ? '' : Number(value);
+  let otherOn = cur !== '' ? !opts.includes(cur) : !!other; // 手打ちの値のとき（「その他」のときは、空でも手打ちの欄を出したまま。入店の画面を描き直しても消えない）
   const el = h('div', { class: 'unit-pick' });
   const inp = h('input', {
-    class: 'input', type: 'number', inputmode: 'numeric', placeholder: 'ほかの単価（手打ち）', 'aria-label': '1人の単価（手打ち）',
-    value: cur !== '' && !opts.includes(cur) ? String(cur) : '',
-    oninput: e => { cur = e.target.value === '' ? '' : Number(e.target.value); el.querySelectorAll('.pick').forEach(b => b.classList.remove('on')); onChange?.(cur); }
+    class: 'input', type: 'number', inputmode: 'numeric', placeholder: other ? 'その他の金額（1人）' : 'ほかの単価（手打ち）', 'aria-label': other ? 'その他の金額（1人・手打ち）' : '1人の単価（手打ち）',
+    value: otherOn ? String(cur) : '',
+    oninput: e => { cur = e.target.value === '' ? '' : Number(e.target.value); el.querySelectorAll('.pick:not(.other)').forEach(b => b.classList.remove('on')); onChange?.(cur); }
   });
   const paint = () => put(el,
     h('div', { class: 'grid3' }, opts.map(o => h('button', {
-      type: 'button', class: 'btn pick' + (cur === o ? ' on' : ''), onclick: () => { cur = o; inp.value = ''; paint(); onChange?.(cur); }
-    }, yen(o)))),
-    inp);
+      type: 'button', class: 'btn pick' + (cur === o && !(other && otherOn) ? ' on' : ''), onclick: () => { cur = o; otherOn = false; inp.value = ''; paint(); onChange?.(cur); }
+    }, yen(o))),
+    other ? h('button', {
+      type: 'button', class: 'btn pick other' + (otherOn ? ' on' : ''), 'aria-pressed': String(otherOn), onclick: () => {
+        if (otherOn) return inp.focus();
+        otherOn = true; cur = ''; inp.value = ''; paint(); onChange?.(cur); inp.focus();
+      }
+    }, 'その他') : null),
+    !other || otherOn ? inp : null);
   paint();
   el.value = () => cur;
   return el;

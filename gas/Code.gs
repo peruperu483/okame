@@ -6,7 +6,7 @@
  * - 画面を直してもGASを貼り替えなくて済むように、記録は「表の名前とID」で汎用に扱う
  */
 
-var APP_VERSION = '0.23.0';
+var APP_VERSION = '0.24.0';
 var TZ = 'Asia/Tokyo';
 
 // ===== 表の定義 =====
@@ -116,6 +116,15 @@ var TABLES = {
     sheet: '希望休', read: 'open', write: 'staff', dateKey: 'date',
     cols: [
       ['id', 'ID', 't'], ['date', '日付', 't'], ['name', '名前', 't'], ['status', '状態', 't']
+    ].concat(COMMON_TAIL)
+  },
+  // 単品メニュー：店長が足した・直した・消した品だけの行（はじめの17品は画面の v2/menu/menu.json。同じIDの行があれば、その内容を使う）
+  // 写真は、画面で小さくした画像を文字（data:image/…）で持つ。空＝はじめの写真、none＝写真なし。タブがなくても、最初に保存したときに作る
+  menu: {
+    sheet: '単品メニュー', read: 'open', write: 'mgr', autoSheet: true,
+    cols: [
+      ['id', 'ID', 't'], ['category', '分類', 't'], ['name', '品名', 't'], ['nameEn', '英字名', 't'],
+      ['price', '価格', 'n'], ['order', '表示順', 'n'], ['status', '状態', 't'], ['image', '写真', 't']
     ].concat(COMMON_TAIL)
   },
   log: {
@@ -486,6 +495,7 @@ function publicSettings_(settings, ctx) {
 function fetchRows_(tableKey, from, to, ctx) {
   var def = tableDef_(tableKey);
   if (!canAccess_(def.read, ctx)) fail_('forbidden', 'この画面は今は見られません。');
+  if (def.autoSheet && !SpreadsheetApp.getActive().getSheetByName(def.sheet)) return []; // まだ1件もない（タブは最初に保存したときに作る）
   var t = readTable_(def);
   return t.rows.filter(function (r) {
     if (!def.dateKey || (!from && !to)) return true;
@@ -596,6 +606,7 @@ function purchaseLabel_(category, note) {
 
 function upsert_(tableKey, ops, ctx) {
   var def = TABLES[tableKey];
+  if (def.autoSheet && !SpreadsheetApp.getActive().getSheetByName(def.sheet)) ensureTableSheet_(SpreadsheetApp.getActive(), def); // 初期設定を実行していなくても、ここでタブを作る
   var t = readTable_(def);
   if (def.cols.some(function (c) { return t.header.indexOf(c[1]) < 0; })) { // 新しい版で足した列：初期設定の前でも、ここで足す（送られた値を捨てないため）
     ensureTableSheet_(SpreadsheetApp.getActive(), def);
@@ -2359,8 +2370,11 @@ function counted_(d, goLive) { d = String(d || ''); return !goLive || d >= goLiv
 
 // 卓の追加の種類（画面の calc.js の ORDER_KINDS と同じ）。追加の記録の cat。種類のない前の版の追加は「その他」
 var ORDER_KINDS = ['キャストドリンク', 'ビール', '日本酒', 'その他飲食', 'その他'];
-function orderKind_(x) { return ORDER_KINDS.indexOf(x && x.cat) >= 0 ? x.cat : 'その他'; }
-function emptyOrders_() { var o = {}; ORDER_KINDS.forEach(function (k) { o[k] = { amount: 0, count: 0 }; }); return o; }
+// 月次で並べる順。単品メニュー（写真のメニューから選ぶ。品名は name・品のIDは menuId）は、金額のボタンの設定（orderPrices）を持たない
+var ORDER_MENU = '単品メニュー';
+var ORDER_ROWS = ['キャストドリンク', 'ビール', '日本酒', 'その他飲食', ORDER_MENU, 'その他'];
+function orderKind_(x) { return ORDER_ROWS.indexOf(x && x.cat) >= 0 ? x.cat : 'その他'; }
+function emptyOrders_() { var o = {}; ORDER_ROWS.forEach(function (k) { o[k] = { amount: 0, count: 0 }; }); return o; }
 
 /** その月の数字。legacy=true は「過去の月次」タブから読んだもの */
 function monthlySummary_(month, settings) {
@@ -2378,12 +2392,14 @@ function monthlySummary_(month, settings) {
     nomi: 0, tanpin: 0, event: 0, eventGroups: 0, openDays: 0, closedDays: 0, zeroDays: [],
     regular: 0, regularGroups: 0, regularGuests: 0, // 常連（売上は支払い方法の中にも入っている。分析で別に見るため）
     orders: emptyOrders_(), // 卓の追加の種類ごとの売上と件数（売上は種類（飲み放題など）の中にも入っている）
+    menu: [], // 単品メニューの品ごとの売上と杯数（売上の多い順）
     purchases: { '飲食物': 0, '備品': 0, 'その他': 0 }, otherNotes: [], purchaseTotal: 0,
     fixed: {}, fixedTotal: 0, laborFixed: [], laborOthers: { cost: 0, count: 0, names: [] }, laborTotal: 0,
     plannedEvents: 0
   };
   var kindKey = { '飲み放題': 'nomi', '単品': 'tanpin', 'イベント': 'event', '常連': 'regular' };
   var openDays = {};
+  var menuById = {};
   readTable_(TABLES.visits).rows.forEach(function (v) {
     if (v.status !== '退店' || v.trial === true || !inMonth(v.bizDate)) return;
     var amount = n(v.total) - (settings.pointCountsAsSales === false ? n(v.point) : 0);
@@ -2396,9 +2412,16 @@ function monthlySummary_(month, settings) {
       if (!x || x.del || x.type !== '追加') return;
       var o = s.orders[orderKind_(x)];
       o.amount += n(x.amount); o.count += 1;
+      if (x.cat !== ORDER_MENU) return;
+      var mid = 'm:' + (x.menuId || x.name);
+      var m = menuById[mid] = menuById[mid] || { id: x.menuId || x.name, name: x.name, at: '', amount: 0, count: 0 };
+      m.amount += n(x.amount); m.count += 1;
+      if (String(x.at || '') >= m.at) { m.name = x.name; m.at = String(x.at || ''); } // 品名を直したら、新しい名前で出す
     });
     openDays[v.bizDate] = true;
   });
+  s.menu = Object.keys(menuById).map(function (k) { var m = menuById[k]; return { id: m.id, name: m.name, amount: m.amount, count: m.count }; })
+    .sort(function (a, b) { return b.amount - a.amount || b.count - a.count; });
   readTable_(TABLES.closings).rows.forEach(function (c) {
     if (c.trial === true || !inMonth(c.bizDate)) return;
     openDays[c.bizDate] = true;
@@ -2473,7 +2496,7 @@ function legacySummary_(month) {
     month: month, legacy: true, sales: get('売上'), guests: get('来客数'), groups: get('組数'),
     cash: get('現金'), cashless: get('キャッシュレス'), point: get('ポイント'),
     nomi: 0, tanpin: 0, event: get('イベント'), eventGroups: get('イベントの組数'), openDays: get('営業日数'),
-    regular: 0, regularGroups: 0, regularGuests: 0, orders: null, // 管理シートには追加の種類の内訳がない
+    regular: 0, regularGroups: 0, regularGuests: 0, orders: null, menu: null, // 管理シートには追加の種類の内訳がない
     closedDays: get('店休日'), zeroDays: text('売上0円の営業日').split('、').filter(String),
     purchases: { '飲食物': get('飲食物'), '備品': get('備品'), 'その他': get('その他') },
     otherNotes: [], fixed: {}, fixedTotal: 0, laborFixed: [], laborOthers: { cost: get('人件費（その他）'), count: 0, names: [] },
@@ -2519,9 +2542,9 @@ function buildMonthlySheet_() {
     ['　飲み放題', function (s) { return s.nomi; }], ['　常連', function (s) { return s.regular; }], ['　単品', function (s) { return s.tanpin; }], ['　イベント', function (s) { return s.event; }],
     ['来客数', function (s) { return s.guests; }], ['組数', function (s) { return s.groups; }], ['客単価', function (s) { return s.avgPerGuest; }],
     ['常連の組数', function (s) { return s.regularGroups; }], ['常連の人数', function (s) { return s.regularGuests; }],
-    ['卓の追加（種類ごと）', function (s) { return s.orders ? ORDER_KINDS.reduce(function (a, k) { return a + s.orders[k].amount; }, 0) : ''; }]
-  ].concat(ORDER_KINDS.map(function (k) { return ['　' + k, function (s) { return s.orders ? s.orders[k].amount : ''; }]; }))
-    .concat(ORDER_KINDS.map(function (k) { return ['　' + k + 'の件数', function (s) { return s.orders ? s.orders[k].count : ''; }]; }))
+    ['卓の追加（種類ごと）', function (s) { return s.orders ? ORDER_ROWS.reduce(function (a, k) { return a + s.orders[k].amount; }, 0) : ''; }]
+  ].concat(ORDER_ROWS.map(function (k) { return ['　' + k, function (s) { return s.orders ? s.orders[k].amount : ''; }]; }))
+    .concat(ORDER_ROWS.map(function (k) { return ['　' + k + 'の件数', function (s) { return s.orders ? s.orders[k].count : ''; }]; }))
     .concat([
     ['営業日数', function (s) { return s.openDays; }], ['通常営業の1日平均', function (s) { return s.normalDailyAvg; }],
     ['仕入れ', function (s) { return s.purchaseTotal; }],

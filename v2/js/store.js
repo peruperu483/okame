@@ -6,7 +6,7 @@
 
 export const DATE_KEYS = {
   visits: 'bizDate', closings: 'bizDate', days: 'bizDate', attendance: 'bizDate', cashMoves: 'bizDate',
-  purchases: 'date', fixedCosts: 'month', events: 'date', requests: 'date', log: 'at', staff: null
+  purchases: 'date', fixedCosts: 'month', events: 'date', requests: 'date', log: 'at', staff: null, menu: null
 };
 
 const keyOf = (table, id) => table + '|' + id;

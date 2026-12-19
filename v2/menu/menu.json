@@ -1,0 +1,33 @@
+{
+  "note": "お香芽 単品メニュー（2026-12 最新版の単品メニューから書き出し）。価格は税込・シングル30ml。飲み方：ストレート・ロック・水割り・ハイボール",
+  "categories": [
+    {"id": "japanese", "label": "ジャパニーズウイスキー", "label_en": "Japanese", "items": [
+      {"id": "togouchi",  "name": "戸河内", "name_en": "TOGOUCHI",  "price": 1000, "image": "images/togouchi.png"},
+      {"id": "sakurao",   "name": "桜尾",   "name_en": "SAKURAO",   "price": 1000, "image": "images/sakurao.png"},
+      {"id": "chita",     "name": "知多",   "name_en": "CHITA",     "price": 1200, "image": "images/chita.png"},
+      {"id": "yoichi",    "name": "余市",   "name_en": "YOICHI",    "price": 1200, "image": "images/yoichi.png"},
+      {"id": "miyagikyo", "name": "宮城峡", "name_en": "MIYAGIKYO", "price": 1200, "image": "images/miyagikyo.png"},
+      {"id": "hibiki",    "name": "響",     "name_en": "HIBIKI",    "price": 1600, "image": "images/hibiki.png"},
+      {"id": "yamazaki",  "name": "山崎",   "name_en": "YAMAZAKI",  "price": 1600, "image": "images/yamazaki.png"},
+      {"id": "hakushu",   "name": "白州",   "name_en": "HAKUSHU",   "price": 1600, "image": "images/hakushu.png"}
+    ]},
+    {"id": "scotch_bourbon", "label": "スコッチ・バーボン", "label_en": "Scotch & Bourbon", "items": [
+      {"id": "makers_mark",        "name": "メーカーズマーク",       "name_en": "MAKER'S MARK",         "price": 1000, "image": "images/makers_mark.png"},
+      {"id": "chivas_mizunara_12", "name": "シーバス ミズナラ 12年", "name_en": "CHIVAS MIZUNARA",      "price": 1000, "image": "images/chivas_mizunara_12.png"},
+      {"id": "glenlivet_12",       "name": "グレンリベット 12年",    "name_en": "THE GLENLIVET",        "price": 1000, "image": "images/glenlivet_12.png"},
+      {"id": "glenfiddich_12",     "name": "グレンフィディック 12年","name_en": "GLENFIDDICH",          "price": 1000, "image": "images/glenfiddich_12.png"},
+      {"id": "ardbeg_10",          "name": "アードベッグ 10年",      "name_en": "ARDBEG",               "price": 1000, "image": "images/ardbeg_10.png"},
+      {"id": "talisker_10",        "name": "タリスカー 10年",        "name_en": "TALISKER",             "price": 1000, "image": "images/talisker_10.png"},
+      {"id": "bowmore_12",         "name": "ボウモア 12年",          "name_en": "BOWMORE",              "price": 1200, "image": "images/bowmore_12.png"},
+      {"id": "macallan_12",        "name": "マッカラン 12年",        "name_en": "MACALLAN DOUBLE CASK", "price": 1800, "image": "images/macallan_12.png"}
+    ]},
+    {"id": "gin", "label": "ジン", "label_en": "Gin", "items": [
+      {"id": "sakurao_gin_limited", "name": "桜尾ジン リミテッド", "name_en": "SAKURAO GIN LIMITED", "price": 1000, "image": "images/sakurao_gin_limited.png"}
+    ]}
+  ],
+  "design": {
+    "colors": {"ink": "#151515", "accent_red": "#A8182B", "accent_pink": "#F2C9CE", "card_border": "#D5D5D5", "header_bg": "#1C1C1C", "bg": "#FFFFFF"},
+    "fonts": ["Zen Kaku Gothic New（本文・価格）", "Shippori Mincho B1（見出し）", "Playfair Display italic（英字の飾り見出し）"],
+    "logo": "images/logo_okame_white.png（白抜き。黒い帯の上に置く）"
+  }
+}

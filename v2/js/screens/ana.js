@@ -3,7 +3,7 @@
 // - 傾向：期間（今日・今週・今月・指定）の来客から、端末で計算する（雛形どおり）
 import { h, put, toast, yen } from '../util.js';
 import { addDays, dowOf } from '../bizday.js';
-import { KINDS, ST_OUT, ST_DEL, total, pct, nomiMinutes, fmtHours, ORDER_KINDS, orderSums } from '../calc.js';
+import { KINDS, ST_OUT, ST_DEL, total, pct, nomiMinutes, fmtHours, ORDER_ROWS, orderSums, menuSums } from '../calc.js';
 import { seg } from '../ui.js';
 import { fmtMD, monthLabel, monthNav, monthRange } from './common.js';
 
@@ -13,12 +13,24 @@ const hourOf = iso => { let x = new Date(Date.parse(iso) + JST_MS).getUTCHours()
 function ordersCard(orders, note) {
   const sec = h('section', { class: 'dcard' }, h('h2', {}, '卓の追加（種類ごと）'));
   if (!orders) { sec.append(h('div', { class: 'small muted2' }, note)); return sec; }
-  const rows = ORDER_KINDS.map(k => [k, orders[k] || { amount: 0, count: 0 }]);
+  const rows = ORDER_ROWS.map(k => [k, orders[k] || { amount: 0, count: 0 }]);
   const sum = rows.reduce((a, [, o]) => a + o.amount, 0), cnt = rows.reduce((a, [, o]) => a + o.count, 0);
   sec.append(
     h('div', { class: 'small muted2' }, `店内で卓に足した注文。合計 ${yen(sum)}・${cnt}件。延長と、入店のときの金額（飲み放題など）は入りません。前の版の追加（種類なし）は「その他」に数えます。`),
     ...rows.map(([k, o]) => h('div', { class: 'brow' },
       h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, k), h('span', { class: 'pct' }, `${o.count}件`), h('b', { class: 'num amt' }, yen(o.amount))),
+      h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(o.amount, sum) + '%' } })))));
+  return sec;
+}
+
+/** 単品メニューの品ごとの杯数と売上（月次と傾向で同じ形）。menu がないとき（古いGAS）は note を出す */
+function menuCard(menu, note) {
+  const sec = h('section', { class: 'dcard' }, h('h2', {}, '単品メニュー（品ごと）'));
+  if (!menu || !menu.length) { sec.append(h('div', { class: 'small muted2' }, menu ? 'この期間の単品メニューは、まだありません。' : note)); return sec; }
+  const sum = menu.reduce((a, o) => a + o.amount, 0), cnt = menu.reduce((a, o) => a + o.count, 0);
+  sec.append(h('div', { class: 'small muted2' }, `合計 ${cnt}杯・${yen(sum)}。売上の多い順。`),
+    ...menu.map(o => h('div', { class: 'brow' },
+      h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, o.name), h('span', { class: 'pct' }, `${o.count}杯`), h('b', { class: 'num amt' }, yen(o.amount))),
       h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(o.amount, sum) + '%' } })))));
   return sec;
 }
@@ -115,6 +127,7 @@ export function renderAna(root, app) {
           !s.legacy ? row('常連', s.regularGroups == null ? 'GASを0.20.0に' : `${s.regularGroups}組・${s.regularGuests}名・${yen(s.regular || 0)}`, 'strong') : null,
           !s.legacy ? h('div', { class: 'small muted2' }, '常連の売上も、支払い方法（現金・キャッシュレス・ポイント）の中に入っています。') : null)),
       ordersCard(s.orders, s.legacy ? '管理シートには、追加の種類の内訳がありません。' : 'GASを0.23.0に貼り替えると出ます。'),
+      s.legacy ? null : menuCard(s.menu, 'GASを0.24.0に貼り替えると出ます。'),
       h('div', { class: 'dash-two' },
         h('section', { class: 'dcard' }, h('h2', {}, '支出の内訳'),
           row('仕入れ', yen(s.purchaseTotal), 'strong'),
@@ -196,6 +209,7 @@ export function renderAna(root, app) {
             h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, k), h('b', { class: 'num amt' }, yen(v))),
             h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(v, sales) + '%' } })))))),
       ordersCard(orderSums(done)),
+      menuCard(menuSums(done)),
       h('section', { class: 'dcard' }, h('h2', {}, '曜日別の平均（1日の売上）'),
         h('div', { class: 'hbars' }, dows.map(([w, v, n]) => h('div', { class: 'hbar' },
           h('b', { class: 'small' }, v ? yen(v) : ''),

@@ -7,11 +7,12 @@ import {
   isUnitEvent, eventPeople, unitFix, unitLabel,
   nextNo, label, baseAmount, total, paidTotal, remaining, overpaid, methodSums, receive,
   timeState, timeText, liveExtras, livePays, markDeleted, extensionExtra, extraLabel,
-  ORDER_KINDS, ORDER_OTHER, orderPrices, orderExtra,
+  ORDER_MENU, menuExtra, qtyUnit, ORDER_KINDS, ORDER_OTHER, orderPrices, orderExtra,
   NOMI_PLANS, NOMI_NONALC_PRICE, nomiUnit, nonAlcCount, canNonAlc, withNonAlc, nomiAmount, addsTotal, groupExtras, extraKey, QTY_MAX
 } from '../calc.js';
 import { openSheet, pickReason, stepper } from '../ui.js';
 import { unitPicker, eventEndPicker } from './common.js';
+import { openTanpin } from './tanpin.js';
 
 const BADGE = { lo: 'ラストオーダー', over: '時間超過' };
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -240,6 +241,7 @@ export function renderStore(root, app) {
 
   // ===== 広げた卓 =====
   let back = null, panel = null;
+  let closeMenu = null; // 単品メニューを開いているとき、それを閉じる
 
   function openDetail(id, cardEl) {
     if (panel) return;
@@ -259,6 +261,7 @@ export function renderStore(root, app) {
   function closeDetail() {
     if (!panel) return;
     const p = panel, b = back, id = st.openId;
+    closeMenu?.();
     panel = back = null;
     st.openId = st.det = null;
     // 閉じかけの卓は触れないようにする。画面が裏に回ると動きが止まることがあるので、動きが終わらなくても消す
@@ -323,9 +326,9 @@ export function renderStore(root, app) {
       return h('div', { class: 'xrow xgrp' + (editing ? ' editing' : '') }, // 1段目：名前・1つの金額・合計　2段目：個数・直す・消す（狭い欄でもはみ出さない）
         h('span', { class: 'xlabel' }, `${extraLabel(x)}　${yen(g.unit)}`, editing ? '　← 直している' : ''),
         h('select', {
-          class: 'input xqty num', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}の個数`,
+          class: 'input xqty num', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}の${qtyUnit(x)}数`,
           onchange: e => { const k = Number(e.target.value); e.target.blur(); setQty(v, g.key, k); }
-        }, Array.from({ length: Math.max(QTY_MAX, g.count) }, (_, i) => i + 1).map(k => h('option', { value: String(k), selected: k === g.count }, `${k}個`))),
+        }, Array.from({ length: Math.max(QTY_MAX, g.count) }, (_, i) => i + 1).map(k => h('option', { value: String(k), selected: k === g.count }, `${k}${qtyUnit(x)}`))),
         h('b', { class: 'xsum num' }, yen(g.amount)),
         h('button', { class: 'btn btn-xs', onclick: () => { d.editId = x.id; d.addAmt = String(g.unit); paintDetail(); } }, '直す'),
         h('button', { class: 'btn btn-xs danger', onclick: () => delGroup(v, g.key) }, '消す'));
@@ -343,7 +346,7 @@ export function renderStore(root, app) {
       const kinds = h('div', { class: 'order-kinds' }, ORDER_KINDS.map(k => h('button', {
         class: 'btn pick' + (d.cat === k ? ' on' : ''), 'aria-pressed': String(d.cat === k),
         onclick: () => { d.cat = d.cat === k ? null : k; d.addAmt = ''; paintDetail(); }
-      }, k)));
+      }, k)), h('button', { class: 'btn order-menu', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, ORDER_MENU));
       if (!d.cat) return [kinds, h('div', { class: 'fine' }, '種類を押すと、金額のボタンが出ます。')];
       const prices = orderPrices(S(), d.cat);
       return [kinds,
@@ -359,7 +362,7 @@ export function renderStore(root, app) {
     function editBox() {
       const x = liveExtras(v).find(e => e.id === d.editId);
       const cnt = x ? editTargets(v, x).length : 0;
-      return [h('div', { class: 'lab' }, `${x ? extraLabel(x) : '追加'}の金額を直す` + (cnt > 1 ? `（${cnt}個とも）` : '')),
+      return [h('div', { class: 'lab' }, `${x ? extraLabel(x) : '追加'}の金額を直す` + (cnt > 1 ? `（${cnt}${qtyUnit(x)}とも）` : '')),
         h('div', { class: 'inline-add' }, addInput, h('button', { class: 'btn btn-primary', onclick: () => addCustom(v) }, '直す')),
         h('button', { class: 'btn btn-sm', onclick: () => { d.editId = null; d.addAmt = ''; paintDetail(); } }, '直すのをやめる')];
     }
@@ -421,6 +424,24 @@ export function renderStore(root, app) {
     await saveVisit(v, { extras: [...(v.extras || []), x] });
   }
 
+  /** 単品メニューを開く（写真のメニュー → 確かめる → 杯数の分だけ卓に足す。記録は1杯ずつ） */
+  function showMenu(v) {
+    if (closeMenu || !panel) return;
+    closeMenu = openTanpin(app, {
+      tableName: `${label(v)}　${v.people}名`,
+      onClose: () => { closeMenu = null; },
+      onAdd: async (item, count) => {
+        const cur = await liveVisit(v);
+        if (!cur) return toast('足していません。卓を開き直してください。', 'err');
+        const at = nowIso();
+        const more = Array.from({ length: count }, () => ({ id: uuid(), ...menuExtra(item), at }));
+        Object.assign(st.det, { cat: null, name: '', addAmt: '' });
+        toast(`${item.name} ${count}杯（${yen(item.price * count)}）を足しました`);
+        await saveVisit(cur, { extras: [...(cur.extras || []), ...more] });
+      }
+    });
+  }
+
   async function addCustom(v) {
     v = await liveVisit(v);
     if (!v) return;
@@ -453,15 +474,15 @@ export function renderStore(root, app) {
     const what = `${extraLabel(g.x)} ${yen(g.unit)}`;
     if (k > g.count) {
       const at = nowIso();
-      const more = Array.from({ length: k - g.count }, () => ({ id: uuid(), ...pick(g.x, ['type', 'cat', 'name', 'amount']), at }));
-      toast(`${what} を${k}個にしました`);
+      const more = Array.from({ length: k - g.count }, () => ({ id: uuid(), ...pick(g.x, ['type', 'cat', 'name', 'menuId', 'amount']), at }));
+      toast(`${what} を${k}${qtyUnit(g.x)}にしました`);
       await saveVisit(v, { extras: [...(v.extras || []), ...more] });
       return;
     }
     const drop = g.items.slice(k);
     if (drop.some(x => x.id === st.det.editId)) { st.det.editId = null; st.det.addAmt = ''; }
     const extras = drop.reduce((arr, x) => markDeleted(arr, x.id), v.extras || []);
-    toast(`${what} を${k}個にしました`);
+    toast(`${what} を${k}${qtyUnit(g.x)}にしました`);
     await saveVisit(v, { extras }, { type: '追加の個数を減らす', reason: '', before: { label: extraLabel(g.x), amount: g.unit, count: g.count }, after: { label: extraLabel(g.x), amount: g.unit, count: k } });
   }
 
@@ -469,7 +490,7 @@ export function renderStore(root, app) {
   async function delGroup(v, key) {
     const g0 = groupExtras(v).find(x => x.key === key);
     if (!g0) return;
-    if (g0.count >= 2 && !(await confirmSheet(`${extraLabel(g0.x)} ${yen(g0.unit)} を${g0.count}個とも消しますか？`, '1個だけ減らすときは、横の「○個」で数を選んでください。'))) return;
+    if (g0.count >= 2 && !(await confirmSheet(`${extraLabel(g0.x)} ${yen(g0.unit)} を${g0.count}${qtyUnit(g0.x)}とも消しますか？`, `1${qtyUnit(g0.x)}だけ減らすときは、横の「○${qtyUnit(g0.x)}」で数を選んでください。`))) return;
     v = await liveVisit(v);
     if (!v) return;
     const g = groupExtras(v).find(x => x.key === key);
@@ -704,5 +725,5 @@ export function renderStore(root, app) {
   paintEntry();
   load();
   pullAll();
-  return () => { offChange(); clearInterval(timer); clearInterval(idleTimer); clearInterval(pullTimer); document.removeEventListener('visibilitychange', onVisible); };
+  return () => { closeMenu?.(); offChange(); clearInterval(timer); clearInterval(idleTimer); clearInterval(pullTimer); document.removeEventListener('visibilitychange', onVisible); };
 }

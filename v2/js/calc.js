@@ -42,6 +42,9 @@ export const EXTRA_NONALC = 'ノンアル';
 // 卓の追加の種類（注文の種類。追加の記録の cat）。前の版の追加（種類なし）は「その他」として数える
 export const ORDER_OTHER = 'その他';
 export const ORDER_KINDS = ['キャストドリンク', 'ビール', '日本酒', 'その他飲食', ORDER_OTHER];
+// 単品メニュー（ウイスキー・ジンなど）：写真のメニューから選ぶ。金額のボタンは使わない（品ごとの価格）。記録は cat「単品メニュー」・name（品名）・menuId（品のID）。1杯ずつ
+export const ORDER_MENU = '単品メニュー';
+export const ORDER_ROWS = ['キャストドリンク', 'ビール', '日本酒', 'その他飲食', ORDER_MENU, ORDER_OTHER]; // 分析・月次で並べる順（GASの ORDER_ROWS と同じ）
 export const ORDER_PRICES = [500, 800, 1000]; // 設定がないとき（古いGAS）の金額のボタン
 
 const n = v => Number(v) || 0;
@@ -189,7 +192,7 @@ export function extensionExtra(x, count) {
 
 /** 追加の種類。前の版の追加（種類なし）・知らない種類は「その他」 */
 export function orderKind(x) {
-  return ORDER_KINDS.includes(x?.cat) ? x.cat : ORDER_OTHER;
+  return ORDER_ROWS.includes(x?.cat) ? x.cat : ORDER_OTHER;
 }
 
 /** その種類の金額のボタン（設定 orderPrices。GASが古くて設定がないときは、前の追加のボタン quickAdds） */
@@ -206,9 +209,58 @@ export function orderExtra(kind, amount, name = '') {
   return { type: EXTRA_ADD, cat, ...(nm ? { name: nm } : {}), amount: n(amount) };
 }
 
+/** 単品メニューの品を卓に足す記録（1杯分） */
+export const menuExtra = item => ({ type: EXTRA_ADD, cat: ORDER_MENU, name: String(item.name || '').slice(0, 40), menuId: item.id, amount: n(item.price) });
+/** 数の数え方：単品メニューは「杯」、ほかは「個」 */
+export const qtyUnit = x => (orderKind(x) === ORDER_MENU ? '杯' : '個');
+
+/** 精算済みの組の単品メニューを、品ごとに数える（売上の多い順）：[{ id, name, amount, count }]。品名は新しい記録のもの */
+export function menuSums(visits) {
+  const map = new Map();
+  (visits || []).filter(v => v.status === ST_OUT).forEach(v => liveExtras(v).forEach(x => {
+    if (x.type !== EXTRA_ADD || x.cat !== ORDER_MENU) return;
+    const id = x.menuId || x.name;
+    const o = map.get(id) || { id, name: x.name, at: '', amount: 0, count: 0 };
+    o.amount += n(x.amount);
+    o.count += 1;
+    if (String(x.at || '') >= o.at) { o.name = x.name; o.at = String(x.at || ''); }
+    map.set(id, o);
+  }));
+  return [...map.values()].map(({ at, ...o }) => o).sort((a, b) => b.amount - a.amount || b.count - a.count);
+}
+
+/**
+ * 単品メニューの品：はじめの品（menu/menu.json）に、店長が直した分（表 menu の行。同じIDで上書き・新しいIDは足した品）を重ねる
+ * 写真：行の image が空なら、はじめの品の写真。'none' は写真なし（グラスの絵）。'data:' は店長が入れた写真
+ * @returns {{id: string, label: string, label_en: string, items: object[], removed: object[]}[]} 分類ごと。消した品は removed
+ */
+export function buildMenu(base, rows) {
+  const items = new Map();
+  (base?.categories || []).forEach(c => (c.items || []).forEach((it, i) => items.set(it.id, {
+    id: it.id, category: c.id, name: it.name, nameEn: it.name_en || '', price: n(it.price), order: (i + 1) * 10, status: '有効', firstPhoto: it.image ? `./menu/${it.image}` : ''
+  })));
+  (rows || []).forEach(r => {
+    const cur = items.get(r.id) || { id: r.id, firstPhoto: '' };
+    const has = k => r[k] !== undefined && r[k] !== null && r[k] !== '';
+    const next = { ...cur, status: r.status || '有効' };
+    ['category', 'name', 'order'].forEach(k => { if (has(k)) next[k] = r[k]; });
+    if (r.nameEn != null) next.nameEn = r.nameEn;
+    if (has('price')) next.price = n(r.price);
+    next.image = r.image || '';
+    items.set(r.id, next);
+  });
+  const all = [...items.values()].map(it => ({ ...it, photo: it.image === 'none' ? '' : (String(it.image || '').startsWith('data:image/') ? it.image : it.firstPhoto) }));
+  const cats = base?.categories || [];
+  const catOf = it => (cats.some(c => c.id === it.category) ? it.category : cats[cats.length - 1]?.id);
+  return cats.map(c => {
+    const mine = all.filter(it => catOf(it) === c.id).sort((a, b) => n(a.order) - n(b.order) || String(a.id).localeCompare(String(b.id)));
+    return { id: c.id, label: c.label, label_en: c.label_en, items: mine.filter(it => it.status !== ST_DEL), removed: mine.filter(it => it.status === ST_DEL) };
+  });
+}
+
 /** 精算済みの組の追加を、種類ごとに数える：{ 種類: { amount, count } }（取り消した追加は数えない） */
 export function orderSums(visits) {
-  const out = Object.fromEntries(ORDER_KINDS.map(k => [k, { amount: 0, count: 0 }]));
+  const out = Object.fromEntries(ORDER_ROWS.map(k => [k, { amount: 0, count: 0 }]));
   (visits || []).filter(v => v.status === ST_OUT).forEach(v => liveExtras(v).forEach(x => {
     if (x.type !== EXTRA_ADD) return;
     const o = out[orderKind(x)];
@@ -220,7 +272,7 @@ export function orderSums(visits) {
 
 /** 追加・延長の明細の名前：「ビール」「その他」「花束」（その他で名前を入れたとき）「延長2時間 ×3人」 */
 export function extraLabel(x) {
-  if (x.type === EXTRA_ADD) return orderKind(x) === ORDER_OTHER ? (x.name || ORDER_OTHER) : x.cat;
+  if (x.type === EXTRA_ADD) return [ORDER_OTHER, ORDER_MENU].includes(orderKind(x)) ? (x.name || orderKind(x)) : x.cat;
   if (x.type === EXTRA_NONALC) return `ノンアル ×${n(x.count)}人`;
   if (x.type !== EXTRA_EXT) return '追加';
   return `${x.label || '延長'}` + (n(x.count) > 0 ? ` ×${n(x.count)}人` : '');
@@ -231,7 +283,7 @@ export function extraLabel(x) {
  * 延長は1件ずつ。人数（イベントの −／＋）とノンアルは出さない（金額の行に出す）。並びは最初に足した順
  * @returns {{key: string, x: object, items: object[], count: number, unit: number, amount: number, add: boolean}[]}
  */
-export const extraKey = x => (x.type === EXTRA_ADD ? `追加|${extraLabel(x)}|${n(x.amount)}` : `id|${x.id}`);
+export const extraKey = x => (x.type === EXTRA_ADD ? `追加|${orderKind(x)}|${extraLabel(x)}|${n(x.amount)}` : `id|${x.id}`);
 export function groupExtras(v) {
   const map = new Map();
   for (const x of liveExtras(v)) {

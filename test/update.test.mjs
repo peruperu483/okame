@@ -28,7 +28,7 @@ function loadSw() {
   const src = fs.readFileSync(new URL('../v2/sw.js', import.meta.url), 'utf8');
   const handlers = {}, added = [];
   const self = { addEventListener: (t, fn) => { handlers[t] = fn; }, location: { origin: 'https://x' }, skipWaiting: () => {}, clients: { claim: () => {} } };
-  const caches = { open: async () => ({ addAll: async reqs => { added.push(...reqs); } }), keys: async () => [] };
+  const caches = { open: async () => ({ addAll: async reqs => { added.push(...reqs); }, add: async () => { throw new Error('写真が取れない'); } }), keys: async () => [] };
   class Request { constructor(url, opt) { this.url = url; this.cache = opt?.cache; } }
   new Function('self', 'caches', 'Request', 'fetch', src)(self, caches, Request, () => Promise.reject(new Error('no net')));
   return { handlers, added, version: src.match(/const VERSION = '([^']+)'/)[1], files: src };

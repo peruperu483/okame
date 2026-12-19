@@ -13,6 +13,7 @@ import { renderStore } from './screens/store.js';
 import { renderToday } from './screens/today.js';
 import { renderPlan } from './screens/plan.js';
 import { renderAna } from './screens/ana.js';
+import { pullMenu } from './menu.js';
 
 
 // メニュー（雛形どおりの順）。lock=暗証番号（店長だけ）
@@ -28,7 +29,7 @@ const LOCK_ICON = '<svg aria-label="鍵つき" role="img" width="14" height="14"
 
 export const TABLE_LABELS = {
   visits: '来客', closings: '締め', cashMoves: 'レジの出し入れ', days: '営業日', staff: 'スタッフ', attendance: '勤怠',
-  purchases: '仕入れ', fixedCosts: '固定費', events: '予定', requests: '希望休', log: '操作履歴'
+  purchases: '仕入れ', fixedCosts: '固定費', events: '予定', requests: '希望休', log: '操作履歴', menu: '単品メニュー'
 };
 
 const store = idbStore();
@@ -150,6 +151,7 @@ function boot() {
   sync.flush();
   app.refreshSettings().catch(() => {});
   sync.pull('staff').catch(() => {}); // 閉店のときに選ぶスタッフ
+  pullMenu(app).catch(() => {}); // 店長が直した単品メニュー（通信が切れても出せるように、先に読んでおく）
 }
 
 // ===== 外枠 =====

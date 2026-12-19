@@ -24,7 +24,7 @@ if (process.argv.includes('--legacy')) {
 const port = Number(process.argv[2] || 8787);
 // --real：GASのまねを使わず、v2/config.js（本物のGAS）のまま配る。本物のGASで画面を確かめるとき用
 const REAL = process.argv.includes('--real');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

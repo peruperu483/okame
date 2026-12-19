@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from './gas-mock.mjs';
 import {
-  ORDER_KINDS, orderKind, orderPrices, orderExtra, orderSums, extraLabel, markDeleted, total, EXTRA_ADD, EXTRA_EXT
+  ORDER_KINDS, ORDER_ROWS, orderKind, orderPrices, orderExtra, orderSums, extraLabel, markDeleted, total, EXTRA_ADD, EXTRA_EXT
 } from '../v2/js/calc.js';
 
 const CODE = fileURLToPath(new URL('../gas/Code.gs', import.meta.url));
@@ -46,7 +46,7 @@ test('種類ごとの売上と件数：精算済みの組の、消していな�
   const v3 = { status: '店内', base: 0, extras: [{ id: 'g', ...orderExtra('日本酒', 900) }] };
   assert.equal(total(v1), 6100);
   const o = orderSums([v1, v2, v3]);
-  assert.deepEqual(Object.keys(o), ORDER_KINDS);
+  assert.deepEqual(Object.keys(o), ORDER_ROWS);
   assert.deepEqual(o['ビール'], { amount: 1400, count: 2 });
   assert.deepEqual(o['キャストドリンク'], { amount: 1000, count: 1 });
   assert.deepEqual(o['その他'], { amount: 500, count: 1 });

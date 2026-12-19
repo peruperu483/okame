@@ -13,9 +13,9 @@ test('料金はメニューのとおり：お香芽プラン 3,000円・延長2,
   assert.equal(planExtension(visit(4000), S, 'close', 3).amount, 9000);
   assert.equal(planExtension(visit(3000), S, 'hour', 1).amount, 1000);
   assert.equal(planExtension(visit(4000), S, 'hour', 2).amount, 3000);
-  const na = planExtension(visit(4000), S, 'close', 1, { nonAlc: true });
-  assert.equal(na.amount, 2000, 'ノンアルの人は、お香芽プランの延長');
-  assert.equal(extraLabel(na), '延長（閉店まで）ノンアル ×1人');
+  const na = planExtension(visit(4000, { extras: [{ id: 'n', type: 'ノンアル', count: 1, amount: -1000 }] }), S, 'close', 3);
+  assert.equal(na.amount, 9000, 'ノンアルの人も、ベーシックの延長と同じ');
+  assert.equal(extraLabel(na), '延長（閉店まで） ×3人');
 });
 
 test('ほかの金額・前からの卓（常連・プランの記録なし）', () => {

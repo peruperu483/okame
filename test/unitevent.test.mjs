@@ -43,3 +43,35 @@ test('予定：取り込んだ合計の金額は、人数と単価を入れた�
   env.gas.importLegacyPlans_(src(), '2026-10-16');
   assert.deepEqual([ev()['見込みの金額'], ev()['1人の単価'], ev()['人数']], [150000, 5000, 30]);
 });
+
+test('違う単価で足した人：画面とGASで同じ合計。明細は単価ごと、卓の「追加」には入れない。消せば元に戻る', async () => {
+  const { otherUnitExtra, rebaseUnit, unitFix, unitLabel, total, addsTotal, groupExtras, extraLabel, markDeleted, eventPeople } = await import('../v2/js/calc.js');
+  const env = boot();
+  const base = { bizDate: '2026-11-05', kind: 'イベント', status: '店内', people: 20, basePeople: 20, unitPrice: 5000, base: 100000, extras: [], pays: [], total: 100000, updatedAt: '2026-11-05T20:00:00+09:00' };
+  const extras = [plus('p1', 1), { id: 'o1', ...otherUnitExtra(5000, 3000, 2) }, { id: 'b', type: '追加', cat: 'ビール', amount: 800 }];
+  const fixed = v => ({ ...v, ...unitFix(v) });
+  const v = fixed({ ...base, extras });
+  assert.equal(total(v), 21 * 5000 + 2 * 3000 + 800);
+  assert.equal(unitLabel(v), '¥5,000 × 21人 ＋ ¥3,000 × 2人');
+  assert.equal(addsTotal(v), 800);
+  assert.deepEqual(groupExtras(v).map(g => extraLabel(g.x)), ['人数の追加（1人 ¥3,000） ×2人', 'ビール']); // −／＋ の分は出さない
+  env.call('sync', { ops: [{ opId: 'v', table: 'visits', id: 'e1', data: base }] });
+  env.call('sync', { ops: [{ opId: 'x', table: 'visits', id: 'e1', data: { extras, updatedAt: '2026-11-05T21:00:01+09:00' } }] });
+  const row = env.ss.getSheetByName('来客').dump()[0];
+  assert.deepEqual([row['人数'], row['基本の金額'], row['合計']], [v.people, v.base, total(v)]);
+  const up = fixed({ ...v, unitPrice: 4000, extras: rebaseUnit(v.extras, 4000) }); // 単価を直しても、3,000円の人は3,000円のまま
+  assert.equal(total(up), 21 * 4000 + 2 * 3000 + 800);
+  const off = fixed({ ...v, extras: markDeleted(v.extras, 'o1') });
+  assert.deepEqual([eventPeople(off), total(off)], [21, 105800]);
+});
+
+test('合計の金額で入れたイベント：人数を変えても金額は変わらない。合計を直せば、その金額になる（GAS）', () => {
+  const env = boot();
+  const v = { bizDate: '2026-11-05', kind: 'イベント', status: '店内', people: 20, base: 100000, extras: [], pays: [], total: 100000, updatedAt: '2026-11-05T20:00:00+09:00' };
+  const row = () => { const r = env.ss.getSheetByName('来客').dump()[0]; return [r['人数'], r['基本の金額'], r['合計'], r['1人の単価']]; };
+  env.call('sync', { ops: [{ opId: 'v', table: 'visits', id: 'e1', data: v }] });
+  env.call('sync', { ops: [{ opId: 'a', table: 'visits', id: 'e1', data: { people: 23, updatedAt: '2026-11-05T21:00:00+09:00' } }] });
+  assert.deepEqual(row(), [23, 100000, 100000, '']);
+  env.call('sync', { ops: [{ opId: 'b', table: 'visits', id: 'e1', data: { base: 120000, total: 120000, extras: [{ id: 'x', type: '追加', amount: 800 }], updatedAt: '2026-11-05T21:10:00+09:00' } }] });
+  assert.deepEqual(row(), [23, 120000, 120800, '']);
+});

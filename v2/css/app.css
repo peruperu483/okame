@@ -804,3 +804,28 @@ body.has-upd { --upd-h: 52px; }
 @media (max-width: 600px) { .det-head { gap: 6px; } .det-head > .grow { display: none; } .det-head .det-name { flex: 1 1 calc(100% - 170px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .det-head .btn { order: 1; flex-shrink: 0; padding: 0 10px; white-space: nowrap; } .det-head .kchip, .det-head .sbadge { order: 2; } }
 /* スマホ：人数は左、合計はいつも右 */
 @media (max-width: 639px) { .det-sum > :first-child { flex: 1 1 100%; } }
+/* 追加のボタンはいつも2列×3段。イベントの金額の入れ方と、卓の下のボタン */
+.order-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kt-tanpin .kt-name, .kt-event .kt-name { font-size: 21px; }
+.event-box .seg { width: 100%; } .event-box .seg button { padding: 0 6px; }
+.ev-total-box { display: flex; flex-direction: column; gap: 4px; }
+.ev-total { font-size: 22px; font-weight: 700; }
+.ev-total::placeholder { font-size: 16px; font-weight: 400; }
+.g-adjs { display: flex; align-items: center; justify-content: center; gap: 8px 14px; flex-wrap: wrap; }
+.det-ev { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; justify-content: center; }
+/* イベントの卓：1段目に残り時間と明細、2段目に人数（または合計を直す）と合計 */
+.det-sum.ev { flex-wrap: wrap; } .det-sum.ev > :first-child { flex: 1 1 100%; } .det-sum.ev > .grow { display: block; }
+.sheet > .lab { margin: 14px 0 6px; }
+.sheet .ev-total-box + .grid3, .sheet div + .grid3 { margin-top: 8px; }
+/* 狭い欄（1,024幅の横向きなど）：イベントの残り時間は1行、人数は折らない。ボタンの文字は枠に収める */
+.g-people { white-space: nowrap; flex-shrink: 0; }
+@media (orientation: landscape) and (min-width: 800px) and (max-width: 1100px) {
+  .kc-event .g-time { font-size: 25px; white-space: nowrap; }
+  .kc-event .g-people { font-size: 18px; }
+  .order-kinds .btn { font-size: 14px; padding: 0 2px; line-height: 1.2; white-space: normal; word-break: keep-all; }
+  .methods { grid-template-columns: minmax(0, .75fr) minmax(0, 1.65fr) minmax(0, 1.1fr); gap: 6px; }
+  .methods .btn { font-size: 12px; padding: 0 1px; letter-spacing: -.04em; }
+}
+.ev-two { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: start; }
+.ev-two .lab { display: block; margin-bottom: 4px; }
+.ev-people { font-size: 22px; font-weight: 700; text-align: center; padding: 0 4px; }

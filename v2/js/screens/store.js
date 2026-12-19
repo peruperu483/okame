@@ -4,15 +4,21 @@ import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, fmtHM, addDays, eventEndAt } from '../bizday.js';
 import {
   KIND_NOMI, KIND_TANPIN, KIND_EVENT, KIND_REGULAR, REGULAR_PRICES, regularUnit, METHODS, ST_IN, ST_OUT, ST_DEL, EXTRA_ADD, EXTRA_EXT, EXTRA_PEOPLE,
-  isUnitEvent, eventPeople, unitFix, unitLabel,
+  isUnitEvent, eventPeople, unitFix, unitLabel, isOtherUnit, otherUnitPeople, otherUnitExtra, rebaseUnit,
   nextNo, label, baseAmount, total, paidTotal, remaining, overpaid, methodSums, receive,
   timeState, timeText, liveExtras, livePays, markDeleted, extraLabel, PLANS, PLAN_NAMES, planOf, planExtension, closeAt, kindLabel,
-  ORDER_MENU, menuExtra, qtyUnit, ORDER_KINDS, ORDER_OTHER, orderPrices, orderExtra,
+  ORDER_MENU, menuExtra, qtyUnit, ORDER_OTHER, orderPrices, orderExtra,
   NOMI_PLANS, NOMI_NONALC_PRICE, nomiUnit, nonAlcCount, canNonAlc, withNonAlc, nomiAmount, addsTotal, groupExtras, extraKey, QTY_MAX
 } from '../calc.js';
-import { openSheet, pickReason, stepper } from '../ui.js';
+import { openSheet, pickReason, seg, stepper } from '../ui.js';
 import { unitPicker, eventEndPicker } from './common.js';
 import { openTanpin } from './tanpin.js';
+
+// 卓の「追加」のボタンの並び（2列×3段。2026-12-20 林）：単品メニュー・ビール／日本酒・その他飲食／キャストドリンク・その他
+const ORDER_BUTTONS = [ORDER_MENU, 'ビール', '日本酒', 'その他飲食', 'キャストドリンク', ORDER_OTHER];
+const EV_MODES = ['人数×単価', '合計金額']; // イベントの金額の入れ方
+/** 100000 → 「¥100,000（10万円）」。0の数の打ち間違いに気づけるように */
+const yenMan = a => yen(a) + (a >= 10000 && a % 1000 === 0 ? `（${a / 10000}万円）` : '');
 
 const BADGE = { lo: 'ラストオーダー', over: '時間超過' };
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -23,11 +29,12 @@ export function renderStore(root, app) {
   const S = () => app.settings;
   const day = () => app.bizDate();
   const st = {
-    size: 2, kind: KIND_NOMI, plan: PLANS[1].id, nomiUnit: PLANS[1].price, na: 0, name: '', evUnit: '', evMode: 'dur', evMin: '', evEnd: '', evId: '', err: '', // evMode：イベントの終わりを「時間指定」(dur)か「終了時刻」(end)か
+    size: 2, kind: KIND_NOMI, plan: PLANS[1].id, nomiUnit: PLANS[1].price, na: 0, name: '', evPay: EV_MODES[0], evUnit: '', evTotal: '', evMode: 'dur', evMin: '', evEnd: '', evId: '', err: '', // evPay：金額の入れ方。evMode：イベントの終わりを「時間指定」(dur)か「終了時刻」(end)か
     pane: 0, all: [], events: [], openId: null, busy: false,
     det: null // 広げた卓の入力（追加の金額・直している追加・支払い方法・受け取る金額・お知らせ）
   };
-  const evAmount = () => (Number(st.evUnit) || 0) * st.size; // イベント＝人数×1人の単価
+  const evByTotal = () => st.evPay === EV_MODES[1];
+  const evAmount = () => (evByTotal() ? Number(st.evTotal) || 0 : (Number(st.evUnit) || 0) * st.size); // イベント＝人数×1人の単価、または合計の金額
   const regPrices = () => S().regularPrices || REGULAR_PRICES; // 常連は入店から外した（2026-12-20）。残っている常連の卓を直すときだけ使う
   const entryAmount = () => (st.kind === KIND_NOMI ? nomiAmount(st.size, st.nomiUnit, st.na) // 飲み放題＝人数×プラン（ノンアルの人はノンアルの料金）
     : baseAmount(st.kind, st.size, S(), evAmount()));
@@ -52,20 +59,24 @@ export function renderStore(root, app) {
     lab('名前（空でもよい）', 'gName'), nameInput,
     errEl, enterBtn);
 
-  function paintEntry() {
+  function paintSize() {
     put(sizeGrid, [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => h('button', {
       class: 'btn pick' + (st.size === n ? ' on' : ''), onclick: () => { st.size = n; paintEntry(); }
     }, String(n))), h('button', { class: 'btn pick' + (st.size >= 10 ? ' on' : ''), onclick: pickMany }, st.size >= 10 ? `${st.size}` : '10〜'));
+  }
+
+  function paintEntry() {
+    paintSize();
     // 種類：飲み放題は2つのプランを直接選ぶ。ほかの金額は下の「その他」で打つ
     const tile = (cls, on, name, sub, pickIt) => h('button', {
       class: `btn kt ${cls}` + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pickIt(); st.err = ''; paintEntry(); }
-    }, h('span', { class: 'kt-name' }, name), h('span', { class: 'kt-sub num' }, sub));
+    }, h('span', { class: 'kt-name' }, name), sub ? h('span', { class: 'kt-sub num' }, sub) : null);
     const setPlan = (id, unit) => Object.assign(st, { kind: KIND_NOMI, plan: id, nomiUnit: unit });
     const isPlan = id => st.kind === KIND_NOMI && st.plan === id;
     put(kindGrid,
       PLANS.map(p => tile('kt-' + p.id, isPlan(p.id), p.short, yen(p.price), () => setPlan(p.id, p.price))),
-      tile('kt-tanpin', st.kind === KIND_TANPIN, '単品', '注文ごと', () => { st.kind = KIND_TANPIN; }),
-      tile('kt-event', st.kind === KIND_EVENT, 'イベント', '人数×単価', () => { st.kind = KIND_EVENT; }),
+      tile('kt-tanpin', st.kind === KIND_TANPIN, '単品', '', () => { st.kind = KIND_TANPIN; }),
+      tile('kt-event', st.kind === KIND_EVENT, 'イベント', '', () => { st.kind = KIND_EVENT; setTimeout(showEventBox); }),
       h('button', {
         class: 'btn pick kt-other' + (isPlan('other') ? ' on' : ''), 'aria-pressed': String(isPlan('other')), onclick: () => {
           if (!isPlan('other')) setPlan('other', '');
@@ -103,25 +114,53 @@ export function renderStore(root, app) {
     paintNa();
   }
 
+  /** イベントを押したら、金額と終わりの予定の欄まで送る（横向きでは欄の下に隠れるため。イベントのボタンは見えたまま） */
+  function showEventBox() {
+    const t = kindGrid.querySelector('.kt-event');
+    if (!t || st.kind !== KIND_EVENT) return;
+    entry.scrollTo({ top: entry.scrollTop + t.getBoundingClientRect().top - entry.getBoundingClientRect().top - 14, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
+
   function paintEventBox() {
     const todays = st.events.filter(e => e.status !== ST_DEL);
     put(eventBox,
       todays.length ? [h('div', { class: 'lab' }, '今日の予定から選ぶ'),
         todays.map(e => h('button', {
           class: 'btn pick left' + (st.evId === e.id ? ' on' : ''), onclick: () => {
-            Object.assign(st, { evId: e.id, name: e.title || '', evUnit: Number(e.unitPrice) > 0 ? Number(e.unitPrice) : st.evUnit, size: Number(e.people) || st.size, err: '' });
+            Object.assign(st, { evId: e.id, name: e.title || '', size: Number(e.people) || st.size, err: '' });
+            if (Number(e.unitPrice) > 0) Object.assign(st, { evPay: EV_MODES[0], evUnit: Number(e.unitPrice) });
+            else if (Number(e.expectedAmount) > 0) Object.assign(st, { evPay: EV_MODES[1], evTotal: Number(e.expectedAmount) }); // 予定に合計の見込みだけがあるとき
             if (e.endTime) Object.assign(st, { evMode: 'end', evEnd: e.endTime }); // 予定に終わりの時刻があれば、終了時刻にする
             nameInput.value = st.name;
             paintEntry();
           }
         }, [e.startTime, e.title, e.people ? e.people + '名' : ''].filter(Boolean).join('　')))] : null,
-      h('div', { class: 'lab' }, '1人の単価（金額＝人数×単価）'),
-      unitPicker(app, st.evUnit, u => { st.evUnit = u; st.err = ''; paintEnterBtn(); }),
+      h('div', { class: 'lab' }, '金額の入れ方'),
+      seg(EV_MODES, st.evPay, m => { st.evPay = m; st.err = ''; paintEntry(); if (evByTotal()) eventBox.querySelector('.ev-total')?.focus(); }, { size: 'lg' }),
+      evByTotal() ? h('div', { class: 'ev-two' }, // 人数も金額も、ここで打てる（人数は上のボタンと同じもの）
+        h('label', { class: 'ev-people-box' }, h('span', { class: 'lab' }, '人数'), h('input', {
+          class: 'input ev-people', type: 'number', inputmode: 'numeric', min: 1, placeholder: '人数', value: st.size ? String(st.size) : '',
+          onfocus: e => e.target.select(),
+          oninput: e => { st.size = Number(e.target.value) || 0; st.err = ''; errEl.textContent = ''; paintSize(); paintEnterBtn(); }
+        })),
+        h('div', {}, h('div', { class: 'lab' }, '合計の金額'), totalField(st.evTotal, t => { st.evTotal = t; st.err = ''; errEl.textContent = ''; paintEnterBtn(); })))
+        : [h('div', { class: 'lab' }, '1人の単価（金額＝人数×単価）'), unitPicker(app, st.evUnit, u => { st.evUnit = u; st.err = ''; paintEnterBtn(); })],
       h('div', { class: 'lab' }, '終わりの予定（イベントごとに違う）'),
       eventEndPicker(app, {
         mode: st.evMode, minutes: st.evMin, end: st.evEnd, bizDate: day,
         onChange: c => { Object.assign(st, { evMode: c.mode, evMin: c.minutes, evEnd: c.end, err: '' }); errEl.textContent = ''; }
       }));
+  }
+
+  /** イベントの合計の金額の欄。下に「¥100,000（10万円）」と出す */
+  function totalField(value, onInput) {
+    const echo = h('div', { class: 'small muted2 num', 'aria-live': 'polite' });
+    const show = t => { echo.textContent = Number(t) > 0 ? yenMan(Number(t)) : 'この金額になります（人数では変わりません）'; };
+    show(value);
+    return h('div', { class: 'ev-total-box' }, h('input', {
+      class: 'input ev-total', type: 'number', inputmode: 'numeric', placeholder: 'イベント全部の金額', 'aria-label': 'イベントの合計の金額', value: String(value ?? ''),
+      oninput: e => { const t = e.target.value === '' ? '' : Number(e.target.value); show(t); onInput(t); }
+    }), echo);
   }
 
   function pickMany() {
@@ -137,10 +176,12 @@ export function renderStore(root, app) {
   async function enter() {
     if (st.busy) return; // 2回押し防止
     if (!editable() && !(await app.requireMgr('この営業日の記録は、店長だけが入れられます。店長の暗証番号を押してください。'))) return;
+    if (!Number.isInteger(st.size) || st.size < 1 || st.size > 999) { st.err = '人数を入れてください。'; return paintEntry(); }
     const isEv = st.kind === KIND_EVENT;
     const inAt = nowIso();
     const endAt = isEv ? eventEndAt({ mode: st.evMode, minutes: st.evMin, end: st.evEnd }, inAt, day(), S().bizDayCutoffHour ?? 12) : '';
-    if (isEv && (!(Number(st.evUnit) > 0) || !endAt)) { st.err = st.evMode === 'dur' ? 'イベントは、1人の単価と時間（2時間など）を選んでください。' : 'イベントは、1人の単価と終了の予定時刻を入れてください。'; return paintEntry(); }
+    const byTotal = isEv && evByTotal();
+    if (isEv && (!Number.isInteger(evAmount()) || evAmount() <= 0 || !endAt)) { st.err = `イベントは、${byTotal ? '合計の金額' : '1人の単価'}と${st.evMode === 'dur' ? '時間（2時間など）' : '終了の予定時刻'}を入れてください。`; return paintEntry(); }
     const isNomi = st.kind === KIND_NOMI;
     if (isNomi && !(Number(st.nomiUnit) > 0)) { st.err = '飲み放題の「その他」の金額（1人）を入れてください。'; return paintEntry(); }
     st.busy = true;
@@ -152,10 +193,10 @@ export function renderStore(root, app) {
       bizDate: day(), no: nextNo(st.all.filter(x => x.bizDate === day())), name: st.name.trim(), people: st.size, kind: st.kind,
       inAt, endAt, status: ST_IN, base, extras, pays: [], total: total({ base, extras }), cash: 0, cashless: 0, point: 0,
       eventId: isEv ? st.evId : '', trial: app.isTrial(day()),
-      ...(isEv ? { unitPrice: Number(st.evUnit), basePeople: st.size } : {}),
+      ...(isEv && !byTotal ? { unitPrice: Number(st.evUnit), basePeople: st.size } : {}), // 合計の金額のときは、単価を持たない（人数を変えても金額は変わらない）
       ...(isNomi ? { unitPrice: Number(st.nomiUnit) } : {})
     };
-    Object.assign(st, { size: 2, kind: KIND_NOMI, plan: PLANS[1].id, nomiUnit: PLANS[1].price, na: 0, name: '', evUnit: '', evMin: '', evEnd: '', evId: '', err: '' }); // 終わりの決め方（時間指定／終了時刻）は、前に選んだほうのまま
+    Object.assign(st, { size: 2, kind: KIND_NOMI, plan: PLANS[1].id, nomiUnit: PLANS[1].price, na: 0, name: '', evPay: EV_MODES[0], evUnit: '', evTotal: '', evMin: '', evEnd: '', evId: '', err: '' }); // 終わりの決め方（時間指定／終了時刻）は、前に選んだほうのまま
     nameInput.value = '';
     paintEntry();
     await app.sync.save('visits', uuid(), v);
@@ -200,7 +241,7 @@ export function renderStore(root, app) {
     const groups = [list.filter(v => v.kind !== KIND_EVENT), list.filter(v => v.kind === KIND_EVENT)];
     const empty = ['通常の組はいません', 'イベントの組はいません'];
     const tops = panes.map(p => p.scrollTop); // 描き直しても、見ていた位置のまま
-    groups.forEach((g, i) => put(panes[i], g.length ? g.map(v => (isUnitEvent(v) ? h('div', { class: 'gwrap' }, card(v), peopleAdj(v)) : card(v))) : h('div', { class: 'pane-empty' }, empty[i])));
+    groups.forEach((g, i) => put(panes[i], g.length ? g.map(v => (v.kind === KIND_EVENT ? h('div', { class: 'gwrap' }, card(v), eventAdj(v)) : card(v))) : h('div', { class: 'pane-empty' }, empty[i])));
     panes.forEach((p, i) => { if (p.scrollTop !== tops[i]) { ignoreScrollUntil = Date.now() + 200; p.scrollTop = tops[i]; } });
     paintPaneBar();
   }
@@ -231,6 +272,79 @@ export function renderStore(root, app) {
       paid > 0 ? h('div', { class: 'g-paid' }, `受け取り済み ${yen(paid)}　残り ${yen(remaining(v))}`) : null);
   }
 
+  /** イベントの卓の下のボタン：人数×単価なら −／＋ と「違う単価で足す」、合計の金額なら「合計金額を直す」 */
+  const eventAdj = v => (isUnitEvent(v)
+    ? h('div', { class: 'g-adjs' }, peopleAdj(v), h('button', { class: 'btn btn-sm', onclick: () => addOtherUnit(v) }, '違う単価で足す'))
+    : h('button', { class: 'btn btn-sm', onclick: () => editEventTotal(v) }, '合計金額を直す'));
+
+  /** 直せる組の最新の行（前の営業日の組は、店長の暗証番号を聞く） */
+  async function editableVisit(v) {
+    const cur = await app.store.getRow('visits', v.id);
+    if (!cur || cur.status !== ST_IN) return null;
+    if (!app.canEdit('visits', cur.bizDate) && !(await app.requireMgr('前の営業日の組は、店長だけが直せます。店長の暗証番号を押してください。'))) return null;
+    return cur;
+  }
+
+  /** イベントに、違う単価の人を足す（例：5,000円のイベントに、3,000円の人を2人） */
+  function addOtherUnit(v) {
+    let c = 1, u = '';
+    const sum = h('div', { class: 'ext-sum num', role: 'status' });
+    const paintSum = () => { sum.textContent = Number(u) > 0 ? `${yen(u)} × ${c}人 ＝ ${yen(u * c)} を足します` : '単価を選んでください'; okBtn.disabled = !(Number(u) > 0); };
+    let close = null;
+    const okBtn = h('button', {
+      class: 'btn btn-primary', onclick: async () => {
+        if (!Number.isInteger(Number(u))) return;
+        close();
+        const cur = await editableVisit(v);
+        if (!cur || !isUnitEvent(cur)) return;
+        const before = eventPeople(cur);
+        toast(`${c}人（1人 ${yen(u)}）を足しました`);
+        await saveVisit(cur, { extras: [...(cur.extras || []), { id: uuid(), ...otherUnitExtra(cur.unitPrice, u, c), at: nowIso() }] },
+          { type: 'イベントの人数を変える', reason: '', before: { people: before }, after: { people: before + c, unit: Number(u) } });
+      }
+    }, '足す');
+    close = openSheet(shut => [
+      h('h2', {}, '違う単価で人数を足す'),
+      h('p', { class: 'help' }, `このイベントは1人 ${yen(v.unitPrice)}。同じ単価の人は「＋」で足せます。`),
+      h('div', { class: 'lab' }, '人数'), stepper(1, { min: 1, max: 99, onChange: k => { c = k; paintSum(); } }),
+      h('div', { class: 'lab' }, '1人の単価'), unitPicker(app, '', x => { u = x; paintSum(); }),
+      sum,
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: shut }, 'やめる'), okBtn)
+    ]);
+    paintSum();
+  }
+
+  /** 合計の金額で入れたイベント：合計と人数を直す。「＋¥5,000」は今の金額に足す */
+  function editEventTotal(v) {
+    let amt = Number(v.base) || 0;
+    const people = stepper(Number(v.people) || 1, { min: 1, max: 99 });
+    const box = h('div');
+    const note = h('div', { class: 'ext-sum num', role: 'status' });
+    let close = null;
+    const okBtn = h('button', {
+      class: 'btn btn-primary', onclick: async () => {
+        if (!Number.isInteger(Number(amt)) || !(amt > 0)) return;
+        const patch = { base: Number(amt), people: people.value() };
+        close();
+        const cur = await editableVisit(v);
+        if (!cur || isUnitEvent(cur)) return;
+        toast(`${label(cur)}を ${yen(patch.base)} に直しました`);
+        await saveVisit(cur, patch, { type: 'イベントの合計を直す', reason: '', before: pick(cur, ['base', 'people']), after: patch });
+      }
+    }, '直す');
+    const paintNote = () => { note.textContent = `${yen(v.base)} → ${amt > 0 ? yen(amt) : '—'}`; okBtn.disabled = !(amt > 0); };
+    const setAmt = a => { amt = a; put(box, totalField(amt || '', t => { amt = Number(t) || 0; paintNote(); })); paintNote(); };
+    close = openSheet(shut => [
+      h('h2', {}, 'イベントの合計金額を直す'),
+      h('div', { class: 'lab' }, 'イベントの合計（あとから足した飲み物などは別）'), box,
+      h('div', { class: 'grid3' }, (S().eventUnitPrices || [3000, 4000, 5000]).map(a => h('button', { class: 'btn', onclick: () => setAmt((Number(amt) || 0) + Number(a)) }, '+' + yen(a)))),
+      note,
+      h('div', { class: 'lab' }, '人数（金額は変わりません）'), people,
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: shut }, 'やめる'), okBtn)
+    ]);
+    setAmt(amt);
+  }
+
   // ===== イベントの卓の人数（−／＋）。1人ずつ。金額もすぐ変わる。続けて押しても1回ずつ順に保存する =====
   let adjChain = Promise.resolve();
   function peopleAdj(v) {
@@ -241,10 +355,10 @@ export function renderStore(root, app) {
   }
   function tapPeople(v, d) { adjChain = adjChain.then(() => adjustPeople(v, d)).catch(() => {}); }
   async function adjustPeople(v, d) {
-    const cur = await app.store.getRow('visits', v.id);
-    if (!cur || cur.status !== ST_IN) return;
-    if (!app.canEdit('visits', cur.bizDate) && !(await app.requireMgr('前の営業日の組は、店長だけが直せます。店長の暗証番号を押してください。'))) return;
+    const cur = await editableVisit(v);
+    if (!cur) return;
     const before = eventPeople(cur);
+    if (d < 0 && before > 0 && before - otherUnitPeople(cur) <= 0) { toast('残りは違う単価で足した人です。卓の「足したもの」から消してください', 'err'); return; }
     if (d < 0 && before <= 0) { toast('0人より少なくはできません', 'err'); return; }
     await saveVisit(cur, { extras: [...(cur.extras || []), { id: uuid(), type: EXTRA_PEOPLE, delta: d, amount: 0, at: nowIso() }] },
       { type: 'イベントの人数を変える', reason: '', before: { people: before }, after: { people: before + d } });
@@ -329,6 +443,9 @@ export function renderStore(root, app) {
     // 足したもの：同じ追加（種類・名前・金額が同じ）は1行にまとめて「3個」。個数は横の欄で1〜15個から選べる（記録は1杯ずつ）
     const extras = groupExtras(v).map(g => {
       const x = g.x;
+      if (isOtherUnit(x)) return h('div', { class: 'xrow xext' }, // イベントに違う単価で足した人
+        h('span', { class: 'xlabel' }, `${extraLabel(x)}　${yen(x.unit * x.delta)}`),
+        h('button', { class: 'btn btn-xs danger', onclick: () => delExtra(v, x) }, '消す'));
       if (!g.add) return h('div', { class: 'xrow xext' }, // 延長は1件ずつ（人数つき）
         h('span', { class: 'xlabel' }, `${extraLabel(x)}　${yen(x.amount)}`),
         h('button', { class: 'btn btn-xs', onclick: () => editExtension(v, x) }, '人数を直す'),
@@ -356,10 +473,10 @@ export function renderStore(root, app) {
 
     /** 追加：種類を押す → その種類の金額のボタンと手打ち（金額を押すと卓に足す。種類は毎回選ぶ） */
     function orderBox() {
-      const kinds = h('div', { class: 'order-kinds' }, ORDER_KINDS.map(k => h('button', {
+      const kinds = h('div', { class: 'order-kinds' }, ORDER_BUTTONS.map(k => (k === ORDER_MENU ? h('button', { class: 'btn order-menu', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, k) : h('button', {
         class: 'btn pick' + (d.cat === k ? ' on' : ''), 'aria-pressed': String(d.cat === k),
         onclick: () => { d.cat = d.cat === k ? null : k; d.addAmt = ''; paintDetail(); }
-      }, k)), h('button', { class: 'btn order-menu', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, ORDER_MENU));
+      }, k === 'キャストドリンク' ? h('span', {}, 'キャスト', h('wbr'), 'ドリンク') : k))));
       if (!d.cat) return [kinds, h('div', { class: 'fine' }, '種類を押すと、金額のボタンが出ます。')];
       const prices = orderPrices(S(), d.cat);
       return [kinds,
@@ -413,9 +530,9 @@ export function renderStore(root, app) {
         h('span', { class: 'grow' }),
         h('button', { class: 'btn btn-sm', onclick: () => editGroup(v) }, '直す'),
         h('button', { class: 'btn btn-sm', onclick: closeDetail }, '× 閉じる')),
-      h('div', { class: 'det-sum' },
+      h('div', { class: 'det-sum' + (v.kind === KIND_EVENT ? ' ev' : '') },
         h('div', {}, h('div', { class: 'det-time' }, timeText(v, t)), h('div', { class: 'det-meta' }, metaLine(v))),
-        isUnitEvent(v) ? peopleAdj(v) : h('div', { class: 'det-people' }, v.people + '名'),
+        v.kind === KIND_EVENT ? h('div', { class: 'det-ev' }, isUnitEvent(v) ? null : h('div', { class: 'det-people' }, v.people + '名'), eventAdj(v)) : h('div', { class: 'det-people' }, v.people + '名'),
         h('span', { class: 'grow' }),
         h('div', { class: 'det-total' }, h('div', { class: 'lab' }, '合計'), h('div', { class: 'num' }, yen(total(v))))),
       h('div', { class: 'det-grid' }, addBox, payBox));
@@ -531,46 +648,41 @@ export function renderStore(root, app) {
     v = await liveVisit(v);
     if (!v) return;
     if (st.det.editId === x.id) { st.det.editId = null; st.det.addAmt = ''; }
-    await saveVisit(v, { extras: markDeleted(v.extras, x.id) }, { type: x.type === EXTRA_EXT ? '延長を外す' : '追加を消す', reason: '', before: x });
+    await saveVisit(v, { extras: markDeleted(v.extras, x.id) }, { type: x.type === EXTRA_EXT ? '延長を外す' : isOtherUnit(x) ? '違う単価の人を消す' : '追加を消す', reason: '', before: x });
   }
 
   /**
    * 延長する人数を選ぶ（初期値は卓の人数）。料金はプランごと（calc.js の PLANS）。which：'close'＝閉店まで／'hour'＝閉店まで1時間以内
-   * ノンアルの人がいる卓は、ノンアルの人の延長（お香芽プランの料金）も分けて選ぶ
+   * ノンアルの人も同じ料金（2026-12-20 林）
    */
   const untilText = (iso, v) => (iso === closeAt(v.bizDate) ? '閉店（25時＝深夜1時）' : fmtHM(iso));
   function addExtension(v, which) {
-    const s = S(), plan = planOf(v, s), okame = PLANS[1];
-    const key = which === 'hour' ? 'extHour' : 'ext';
-    const people = Math.max(1, Number(v.people) || 1), na = plan === okame ? 0 : Math.min(people, nonAlcCount(v));
-    let a = people - na, b = na;
+    const s = S(), price = planOf(v, s)[which === 'hour' ? 'extHour' : 'ext'];
+    const people = Math.max(1, Number(v.people) || 1);
+    let count = people;
     const title = which === 'hour' ? '延長（閉店まで1時間以内）' : '延長（閉店まで）';
     const sum = h('div', { class: 'ext-sum num', role: 'status' });
-    const paintSum = () => { sum.textContent = `合計 ${yen(plan[key] * a + okame[key] * b)}`; okBtn.disabled = a + b === 0; };
-    const line = (name, price, val, max, set) => h('div', { class: 'ext-line' },
-      h('div', {}, h('b', {}, name), h('div', { class: 'small muted2 num' }, `1人 ${yen(price)}`)),
-      stepper(val, { min: na ? 0 : 1, max, onChange: c => { set(c); paintSum(); } }));
+    const paintSum = () => { sum.textContent = `合計 ${yen(price * count)}`; };
     let close = null;
-    const okBtn = h('button', { class: 'btn btn-primary', onclick: async () => { close(); await saveExtensions(v, which, a, b); } }, '延長する');
+    const okBtn = h('button', { class: 'btn btn-primary', onclick: async () => { close(); await saveNewExtension(v, which, count); } }, '延長する');
     close = openSheet(shut => [
       h('h2', {}, title),
       h('p', { class: 'help' }, `${untilText(planExtension(v, s, which, 1).until, v)}まで延びます。延長する人数を選んでください（卓は${people}名。1人でも延長すれば、卓の時間は延びます）。`),
-      line(na ? '飲む人' : '延長する人数', plan[key], a, na ? people - na : people, c => { a = c; }),
-      na ? line('ノンアルの人', okame[key], b, na, c => { b = c; }) : null,
+      h('div', { class: 'ext-line' },
+        h('div', {}, h('b', {}, '延長する人数'), h('div', { class: 'small muted2 num' }, `1人 ${yen(price)}`)),
+        stepper(count, { min: 1, max: people, onChange: c => { count = c; paintSum(); } })),
       sum,
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: shut }, 'やめる'), okBtn)
     ]);
     paintSum();
   }
 
-  async function saveExtensions(v, which, a, b) {
+  async function saveNewExtension(v, which, count) {
     v = await liveVisit(v);
     if (!v) return;
-    const at = nowIso();
-    const add = [a ? planExtension(v, S(), which, a) : null, b ? planExtension(v, S(), which, b, { nonAlc: true }) : null].filter(Boolean).map(x => ({ id: uuid(), ...x, at }));
-    if (!add.length) return;
-    toast(`${a + b}人の延長（${yen(add.reduce((t, x) => t + x.amount, 0))}）を足しました`);
-    await saveVisit(v, { extras: [...(v.extras || []), ...add] });
+    const x = { id: uuid(), ...planExtension(v, S(), which, count), at: nowIso() };
+    toast(`${count}人の延長（${yen(x.amount)}）を足しました`);
+    await saveVisit(v, { extras: [...(v.extras || []), x] });
   }
 
   /** 足した延長の人数を直す（料金と時刻はそのまま） */
@@ -629,13 +741,19 @@ export function renderStore(root, app) {
   }
 
   // --- 組を直す・入店を削除 ---
+  const otherDiff = v => liveExtras(v).filter(isOtherUnit).reduce((a, x) => a + (Number(x.amount) || 0), 0); // 違う単価で足した人の差額
   function editGroup(v) {
     const name = h('input', { class: 'input', type: 'text', value: v.name || '', placeholder: `空なら ${v.no}組目`, maxlength: 20 });
     const people = stepper(Number(v.people) || 1, { min: isUnitEvent(v) ? 0 : 1, max: 99 });
     const isEv = v.kind === KIND_EVENT;
     const unitEv = isUnitEvent(v);
-    const evAmt = h('input', { class: 'input', type: 'number', inputmode: 'numeric', value: String(v.base ?? '') });
-    const unit = unitEv ? unitPicker(app, v.unitPrice) : null;
+    // イベント：金額の入れ方（人数×単価／合計金額）も、あとから変えられる
+    let evPay = EV_MODES[unitEv ? 0 : 1], evTotal = unitEv ? Number(v.base) + otherDiff(v) : Number(v.base) || '';
+    const unit = isEv ? unitPicker(app, unitEv ? v.unitPrice : '') : null;
+    const evBox = h('div');
+    const paintEv = () => put(evBox, evPay === EV_MODES[0] ? [h('div', { class: 'field-label' }, '1人の単価（金額＝人数×単価）'), unit]
+      : [h('div', { class: 'field-label' }, '合計の金額'), totalField(evTotal, t => { evTotal = t; })]);
+    if (isEv) paintEv();
     const isReg = v.kind === KIND_REGULAR;
     const regUnit = isReg ? unitPicker(app, regularUnit(v), null, regPrices()) : null;
     // 飲み放題：プラン（3,000円・4,000円・その他）と、上のプランのときのノンアルの人数
@@ -659,8 +777,8 @@ export function renderStore(root, app) {
         isNomi ? h('p', { class: 'help' }, '飲み放題は、人数×プランの料金に、基本の金額も直します。') : null),
       isNomi ? [h('div', { class: 'field' }, h('div', { class: 'field-label' }, '飲み放題のプラン（1人）'), nomiPick), naBox] : null,
       isReg ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '1人の料金（金額＝人数×料金）'), regUnit) : null,
-      isEv ? [unitEv ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '1人の単価（金額＝人数×単価）'), unit)
-        : h('div', { class: 'field' }, h('div', { class: 'field-label' }, '金額（団体の合計）'), evAmt),
+      isEv ? [h('div', { class: 'field' }, h('div', { class: 'field-label' }, '金額の入れ方'), seg(EV_MODES, evPay, m => { evPay = m; paintEv(); }, { size: 'lg' })),
+        h('div', { class: 'field' }, evBox),
         h('div', { class: 'field' }, h('div', { class: 'field-label' }, '終わりの予定'), evEnd)] : null,
       h('div', { class: 'btn-row' },
         h('button', {
@@ -692,14 +810,14 @@ export function renderStore(root, app) {
             }
             if (isEv) {
               const endAt = evEnd.endAt();
-              if (unitEv) {
+              if (evPay === EV_MODES[0]) {
                 const u = Number(unit.value());
                 if (!(u > 0) || !endAt) { toast('1人の単価と終わりの予定（時間か終了時刻）を入れてください', 'err'); return; }
-                const adj = eventPeople(v) - Number(v.basePeople); // −／＋で足し引きした人数
+                const adj = unitEv ? eventPeople(v) - Number(v.basePeople) : 0; // −／＋で足し引きした人数
                 Object.assign(patch, { unitPrice: u, basePeople: patch.people - adj, base: patch.people * u, endAt });
               } else {
-                if (!(Number(evAmt.value) > 0) || !endAt) { toast('金額と終わりの予定（時間か終了時刻）を入れてください', 'err'); return; }
-                Object.assign(patch, { base: Number(evAmt.value), endAt });
+                if (!(Number(evTotal) > 0) || !endAt) { toast('合計の金額と終わりの予定（時間か終了時刻）を入れてください', 'err'); return; }
+                Object.assign(patch, { base: Number(evTotal), endAt, ...(unitEv ? { unitPrice: '', basePeople: '' } : {}) });
               }
             }
             close();
@@ -711,6 +829,11 @@ export function renderStore(root, app) {
               if (extras !== cur.extras) patch.extras = extras;
               before.nonAlc = nonAlcCount(cur);
               after.nonAlc = na;
+            }
+            if (isEv && (unitEv || evPay === EV_MODES[0])) { // 違う単価で足した人：単価を変えたら差額を計算し直す。入れ方を変えたら、それまでの人数の増減は使わない
+              const cur = (await app.store.getRow('visits', v.id)) || v;
+              if (unitEv && evPay === EV_MODES[0]) { if (Number(patch.unitPrice) !== Number(v.unitPrice)) patch.extras = rebaseUnit(cur.extras, patch.unitPrice); }
+              else patch.extras = (cur.extras || []).map(x => (x.type === EXTRA_PEOPLE ? { ...x, del: true } : x));
             }
             await saveVisit(v, patch, { type: '組を直す', reason: '', before, after });
             toast('直しました');

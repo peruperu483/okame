@@ -7,7 +7,7 @@ import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, timeOnBizDay } from '../bizday.js';
 import {
   KINDS, KIND_NOMI, KIND_REGULAR, KIND_EVENT, KIND_TANPIN, METHODS, ST_OUT, ST_DEL, REGULAR_PRICES,
-  regularUnit, nomiUnit, isUnitEvent, eventPeople, extrasTotal, total, label, nextNo, daySummary,
+  regularUnit, nomiUnit, isUnitEvent, eventPeople, rebaseUnit, extrasTotal, total, label, nextNo, daySummary,
   lateVisitPatch, lateClosingPatch, lateSnap, inLateRange, LATE_VERSION, LATE_REASONS
 } from '../calc.js';
 import { openSheet, pickReason, seg, stepper } from '../ui.js';
@@ -74,7 +74,7 @@ export function openLateVisit(app, { date, visit = null }) {
   const hasUnitField = () => s.kind === KIND_NOMI || s.kind === KIND_REGULAR || (s.kind === KIND_EVENT && (isNew || unitEv));
   const autoTotal = () => {
     const u = Number(s.unit) || 0;
-    return hasUnitField() && u > 0 ? s.people * u + extras : null;
+    return hasUnitField() && u > 0 ? s.people * u + (unitEv ? extrasTotal({ extras: rebaseUnit(visit.extras, u) }) : extras) : null;
   };
 
   const totalInput = h('input', {
@@ -96,7 +96,7 @@ export function openLateVisit(app, { date, visit = null }) {
     } else if (s.kind === KIND_REGULAR) {
       put(unitBox, h('div', { class: 'field-label' }, '1人の料金（金額＝人数×料金）'), unitPicker(app, s.unit, onUnit, regPrices));
     } else {
-      put(unitBox, h('div', { class: 'field-label' }, '1人の単価（金額＝人数×単価）'), unitPicker(app, s.unit, onUnit));
+      put(unitBox, h('div', { class: 'field-label' }, '1人の単価（金額＝人数×単価。合計だけで入れるときは空のまま）'), unitPicker(app, s.unit, onUnit));
     }
   }
 

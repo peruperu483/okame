@@ -41,7 +41,9 @@ export const LINE_BACK = '戻す';
 export const LINE_KINDS = [LINE_BUY, LINE_STAFF, LINE_PETTY, LINE_BACK];
 export const EXTRA_ADD = '追加';
 export const EXTRA_EXT = '延長';
-export const EXTRA_PEOPLE = '人数'; // イベントの卓の −／＋（delta：±1。金額は0で、基本の金額＝人数×単価を計算し直す）
+// イベントの卓の −／＋（delta：±1。金額は0で、基本の金額＝人数×単価を計算し直す）
+// 違う単価で足した人：delta＝人数・unit＝その人の単価・amount＝（その単価 − イベントの単価）×人数。基本の金額は全員分をイベントの単価で数え、差額をここで足し引きする（GASは 合計＝基本＋追加 なので変えずに済む）
+export const EXTRA_PEOPLE = '人数';
 // 飲み放題の上のプランの組にいるノンアルの人（count：人数・unit：ノンアルの料金・amount：−（プラン − ノンアルの料金）×人数）。1組に1件（直すときは同じIDで上書き）
 // 基本の金額は 人数×プランのまま、この追加で差額を引く（GASは 合計＝基本＋追加 で計算するので、GASを変えずに済む）
 export const EXTRA_NONALC = 'ノンアル';
@@ -78,6 +80,13 @@ export function eventPeople(v) {
   if (!isUnitEvent(v)) return n(v.people);
   return Math.max(0, n(v.basePeople) + live(v.extras).filter(x => x.type === EXTRA_PEOPLE).reduce((a, x) => a + n(x.delta), 0));
 }
+/** 違う単価で足した人（イベント） */
+export const isOtherUnit = x => x.type === EXTRA_PEOPLE && n(x.unit) > 0;
+export const otherUnitPeople = v => live(v.extras).filter(isOtherUnit).reduce((a, x) => a + n(x.delta), 0);
+/** 違う単価の人を足す記録 */
+export const otherUnitExtra = (eventUnit, unit, count) => ({ type: EXTRA_PEOPLE, delta: n(count), unit: n(unit), amount: (n(unit) - n(eventUnit)) * n(count) });
+/** イベントの単価を変えたとき：違う単価で足した人の金額が変わらないよう、差額を計算し直す */
+export const rebaseUnit = (extras, eventUnit) => (extras || []).map(x => (x && !x.del && isOtherUnit(x) ? { ...x, amount: (n(x.unit) - n(eventUnit)) * n(x.delta) } : x));
 /** 単価のイベントなら、人数と基本の金額を計算し直す（保存の前に足す） */
 export function unitFix(v) {
   if (!isUnitEvent(v)) return {};
@@ -134,7 +143,9 @@ export function unitLabel(v, s) {
     if (!na) return `${yen(u)} × ${n(v.people)}人`;
     return (drink > 0 ? `${yen(u)} × ${drink}人 ＋ ` : '') + `ノンアル ${yen(NOMI_NONALC_PRICE)} × ${na}人`;
   }
-  return isUnitEvent(v) ? `${yen(v.unitPrice)} × ${eventPeople(v)}人` : '';
+  if (!isUnitEvent(v)) return '';
+  const other = live(v.extras).filter(isOtherUnit), main = eventPeople(v) - otherUnitPeople(v);
+  return [main || !other.length ? `${yen(v.unitPrice)} × ${main}人` : '', ...other.map(x => `${yen(x.unit)} × ${n(x.delta)}人`)].filter(Boolean).join(' ＋ ');
 }
 
 /** 入店のときの基本の金額。飲み放題＝人数×プラン（amount にプラン。なければ設定の料金）、イベント＝団体の合計（人数×単価。amount に合計）、常連＝人数×1人の料金（amount に1人の料金）、単品＝0円 */
@@ -157,8 +168,8 @@ export const markDeleted = (arr, id) => (arr || []).map(x => (x.id === id ? { ..
 export const markAllDeleted = arr => (arr || []).map(x => ({ ...x, del: true }));
 
 export const extrasTotal = v => liveExtras(v).reduce((a, x) => a + n(x.amount), 0);
-/** 追加・延長だけの合計（ノンアルの差額は入れない。カードの「追加 ¥○」用） */
-export const addsTotal = v => liveExtras(v).filter(x => x.type !== EXTRA_NONALC).reduce((a, x) => a + n(x.amount), 0);
+/** 追加・延長だけの合計（ノンアルと、違う単価の人の差額は入れない。カードの「追加 ¥○」用） */
+export const addsTotal = v => liveExtras(v).filter(x => x.type !== EXTRA_NONALC && x.type !== EXTRA_PEOPLE).reduce((a, x) => a + n(x.amount), 0);
 export const total = v => n(v.base) + extrasTotal(v);
 export const paidTotal = v => livePays(v).reduce((a, p) => a + n(p.amount), 0);
 export const remaining = v => Math.max(0, total(v) - paidTotal(v));
@@ -212,11 +223,11 @@ export const closeAt = bizDate => {
  * プランの延長。which：'close'＝閉店（25時）まで／'hour'＝閉店まで1時間以内（今の終わりか今の時刻の遅いほうから1時間。25時を越えない）
  * until：この時刻まで。minutes は、until を知らない前の版の端末のため（この延長で延びた分）
  */
-export function planExtension(v, s, which, count, { nonAlc = false, now = new Date() } = {}) {
-  const plan = nonAlc ? PLANS[1] : planOf(v, s); // ノンアルの人は、入店と同じくお香芽プランの料金
+export function planExtension(v, s, which, count, { now = new Date() } = {}) {
+  const plan = planOf(v, s); // ノンアルの人も、卓のプランと同じ料金（2026-12-20 林）
   const end = Date.parse(v.inAt) + nomiMinutes(v, s) * 60e3, close = Date.parse(closeAt(v.bizDate));
   const until = which === 'hour' ? Math.max(end, Math.min(close, Math.max(end, now.getTime()) + 3600e3)) : Math.max(end, close);
-  const label = `延長（${which === 'hour' ? '1時間以内' : '閉店まで'}）` + (nonAlc ? 'ノンアル' : '');
+  const label = `延長（${which === 'hour' ? '1時間以内' : '閉店まで'}）`;
   return { ...extensionExtra({ label, price: which === 'hour' ? plan.extHour : plan.ext, minutes: Math.ceil((until - end) / 60e3) }, count), until: new Date(until + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00' };
 }
 
@@ -304,20 +315,21 @@ export function orderSums(visits) {
 export function extraLabel(x) {
   if (x.type === EXTRA_ADD) return [ORDER_OTHER, ORDER_MENU].includes(orderKind(x)) ? (x.name || orderKind(x)) : x.cat;
   if (x.type === EXTRA_NONALC) return `ノンアル ×${n(x.count)}人`;
+  if (x.type === EXTRA_PEOPLE) return `人数の追加（1人 ${yen(x.unit)}） ×${n(x.delta)}人`;
   if (x.type !== EXTRA_EXT) return '追加';
   return `${x.label || '延長'}` + (n(x.count) > 0 ? ` ×${n(x.count)}人` : '');
 }
 
 /**
  * 足したものの表示：同じ追加（種類・名前・金額が同じ）は1行にまとめる（記録は1杯ずつのまま。月次の件数と2台の同時入力が狂わないように）
- * 延長は1件ずつ。人数（イベントの −／＋）とノンアルは出さない（金額の行に出す）。並びは最初に足した順
+ * 延長と、違う単価で足した人は1件ずつ。人数（イベントの −／＋）とノンアルは出さない（金額の行に出す）。並びは最初に足した順
  * @returns {{key: string, x: object, items: object[], count: number, unit: number, amount: number, add: boolean}[]}
  */
 export const extraKey = x => (x.type === EXTRA_ADD ? `追加|${orderKind(x)}|${extraLabel(x)}|${n(x.amount)}` : `id|${x.id}`);
 export function groupExtras(v) {
   const map = new Map();
   for (const x of liveExtras(v)) {
-    if (x.type === EXTRA_PEOPLE || x.type === EXTRA_NONALC) continue;
+    if ((x.type === EXTRA_PEOPLE && !isOtherUnit(x)) || x.type === EXTRA_NONALC) continue;
     const k = extraKey(x);
     const g = map.get(k) || { key: k, x, items: [], count: 0, unit: n(x.amount), amount: 0, add: x.type === EXTRA_ADD };
     g.items.push(x); g.count += 1; g.amount += n(x.amount);
@@ -551,9 +563,12 @@ export function lateVisitPatch(v, input, s, mkId, nowStamp) {
   const unit = Number(input.unit) || 0;
   const hasUnit = kind === KIND_REGULAR || kind === KIND_EVENT || kind === KIND_NOMI;
   if (v == null && kind === KIND_REGULAR && !(unit > 0)) return { ok: false, error: '常連は、1人の料金を選んでください。' };
-  if (v == null && kind === KIND_EVENT && !(unit > 0)) return { ok: false, error: 'イベントは、1人の単価を入れてください。' };
-  const consistent = hasUnit && unit > 0 && tot === people * unit + extras;
+  // イベントは、1人の単価がなければ合計の金額だけで入れる
+  const rebased = unitEv && unit > 0 ? rebaseUnit(v.extras, unit) : null; // 単価を変えても、違う単価で足した人の金額は変えない
+  const exTot = rebased ? extrasTotal({ extras: rebased }) : extras;
+  const consistent = hasUnit && unit > 0 && tot === people * unit + exTot;
   const patch = { name: String(input.name || '').trim(), people, base: tot - extras, total: tot };
+  if (consistent && exTot !== extras) patch.extras = rebased;
   if (kind === KIND_REGULAR || kind === KIND_NOMI) patch.unitPrice = consistent ? unit : ''; // 飲み放題はプランの料金（合わなければ持たない＝基本の金額÷人数で出す）
   if (kind === KIND_EVENT) {
     if (consistent) {

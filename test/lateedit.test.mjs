@@ -35,13 +35,14 @@ test('足す：イベントの打ち忘れ（34名×5,000円、現金とキャ�
   assert.ok(p.pays.every(x => x.id && !x.del && x.at === '2026-10-23T21:00:00+09:00'));
 });
 
-test('足す：入力の間違いは断る（受け取りが合わない・合計が空・イベントの単価なし）', () => {
+test('足す：入力の間違いは断る（受け取りが合わない・合計が空）', () => {
   const base = { kind: '飲み放題', name: '', people: 2, unit: 3000, total: 6000, pays: [{ method: '現金', amount: 6000 }] };
   assert.equal(lateVisitPatch(null, base, S, mk, NOW).ok, true);
   assert.match(lateVisitPatch(null, { ...base, pays: [{ method: '現金', amount: 5000 }] }, S, mk, NOW).error, /あと ¥1,000 足りません/);
   assert.match(lateVisitPatch(null, { ...base, pays: [{ method: '現金', amount: 7000 }] }, S, mk, NOW).error, /¥1,000 多いです/);
   assert.match(lateVisitPatch(null, { ...base, total: '' }, S, mk, NOW).error, /合計金額/);
-  assert.match(lateVisitPatch(null, { ...base, kind: 'イベント', unit: '' }, S, mk, NOW).error, /単価/);
+  const evTotal = lateVisitPatch(null, { ...base, kind: 'イベント', unit: '' }, S, mk, NOW); // イベントは、合計の金額だけでも入れられる
+  assert.deepEqual([evTotal.ok, evTotal.patch.unitPrice, evTotal.patch.base], [true, '', 6000]);
   assert.match(lateVisitPatch(null, { ...base, kind: '常連', unit: '' }, S, mk, NOW).error, /料金/);
   assert.match(lateVisitPatch(null, { ...base, pays: [{ method: '小切手', amount: 6000 }] }, S, mk, NOW).error, /支払い方法/);
 });
@@ -92,6 +93,16 @@ test('直す：人数×単価のイベントは、卓の −／＋ で動かし�
   // 人数×単価と違う合計にすると、単価は持たない（GASの人数×単価の計算に上書きされないように）
   const odd = lateVisitPatch(v, { people: 34, unit: 5000, total: 160000, pays: [{ method: '現金', amount: 160000 }] }, S, mk, NOW).patch;
   assert.deepEqual([odd.unitPrice, odd.basePeople, odd.base], ['', '', 160000]);
+});
+
+test('直す：違う単価で足した人がいるイベントは、単価を変えても、その人の金額は変わらない', () => {
+  const v = {
+    id: 'e2', bizDate: '2026-10-23', kind: 'イベント', status: '退店', people: 22, basePeople: 20, unitPrice: 5000, base: 110000,
+    extras: [{ id: 'a', type: '人数', delta: 2, unit: 3000, amount: -4000 }], pays: [{ id: 'p', method: '現金', amount: 106000 }]
+  };
+  // 20人×4,000 ＋ 2人×3,000 ＝ 86,000
+  const r = lateVisitPatch(v, { people: 22, unit: 4000, total: 86000, pays: [{ method: '現金', amount: 86000 }] }, S, mk, NOW).patch;
+  assert.deepEqual([r.unitPrice, r.basePeople, r.base, r.extras[0].amount, r.total], [4000, 20, 88000, -2000, 86000]);
 });
 
 test('操作履歴に残す形：日・名前・種類・人数・合計・支払い', () => {

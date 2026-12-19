@@ -70,24 +70,24 @@ function renderForm(root, app) {
       h('button', { class: 'btn', onclick: () => { app.auth.lock(); toast('ロックしました'); } }, 'ロックする')),
 
     card('料金と時間',
-      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円', '入店のときの料金は「ベーシック」「お香芽プラン」「その他の金額」で選びます。ここは、プランを持たない前の版の組の計算に使います。'),
+      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円', '前の版の組の計算にだけ使います。'),
       num('飲み放題の時間', () => draft.nomiMinutes, x => { draft.nomiMinutes = x; }, '分'),
-      num('ラストオーダーの知らせ', () => draft.lastOrderMinutes, x => { draft.lastOrderMinutes = x; }, '分前', '飲み放題の残りがこの時間になったら、カードの色を変えます。'),
-      num('営業日の切り替え', () => draft.bizDayCutoffHour, x => { draft.bizDayCutoffHour = x; }, '時', 'この時刻より前は、前日の営業日として数えます（例：12なら、深夜1時の会計は前日の営業）。'),
-      field('運用開始日（完全移行の日）', 'この日より前の営業日の記録は「試運転」として、集計から外します。月の数字は、この日の前日までは管理シートの数字です。早めるときは、ここを変えます。',
+      num('ラストオーダーの知らせ', () => draft.lastOrderMinutes, x => { draft.lastOrderMinutes = x; }, '分前'),
+      num('営業日の切り替え', () => draft.bizDayCutoffHour, x => { draft.bizDayCutoffHour = x; }, '時', 'この時刻より前は、前日の営業日として数えます。'),
+      field('運用開始日（完全移行の日）', 'この日より前の記録は、集計から外します（管理シートの数字を使います）。',
         h('input', { class: 'input', type: 'date', value: draft.goLiveDate, oninput: e => { draft.goLiveDate = e.target.value; dirty(); } }))),
 
     card('入店の料金のボタン',
-      priceListEditor('イベントの1人の単価', draft, 'eventUnitPrices', [3000, 4000, 5000], dirty, '入店と予定で、イベントを選んだときのボタン。'),
+      priceListEditor('イベントの1人の単価', draft, 'eventUnitPrices', [3000, 4000, 5000], dirty),
       Array.isArray(app.settings.eventDurations) // GASが 0.22.0 になってから（古いGASには保存できないため）
-        ? priceListEditor('イベントの時間のボタン', draft, 'eventDurations', EVENT_DURATIONS, dirty, '入店でイベントの「時間指定」を選んだときのボタン。終わりの予定＝入店の時刻＋この時間。半端な時間は「終了時刻」で入れられます。',
+        ? priceListEditor('イベントの時間のボタン', draft, 'eventDurations', EVENT_DURATIONS, dirty, null,
           { fmt: fmtDuration, placeholder: '足す時間（例：2.5 で2時間30分）', parse: v => Math.round(Number(v) * 60), step: '0.5' })
         : null),
 
     card('卓の追加の金額のボタン（種類ごと）', orderPricesEditor(draft, dirty, app)),
 
     card('飲み放題のプランと延長',
-      h('p', { class: 'help' }, 'お店のメニューの料金です。閉店は25時で数えます。変えるときは、アプリのほうで直します。'),
+      h('p', { class: 'help' }, 'この画面では変えられません。'),
       h('div', { class: 'rows' }, PLANS.map(p => h('div', { class: 'row' },
         h('span', { class: 'row-main' }, `${p.name}　${yen(p.price)}`),
         h('span', { class: 'num' }, `延長 閉店まで ${yen(p.ext)} ・ 1時間以内 ${yen(p.extHour)}`))))),
@@ -96,8 +96,7 @@ function renderForm(root, app) {
       swOnOff('ポイントを売上に含める', () => draft.pointCountsAsSales, x => { draft.pointCountsAsSales = x; })),
 
     card('バイトが直せる範囲',
-      h('p', { class: 'help' }, '店長モードなら、いつの記録でも直せます。設定はいつも店長だけです。'),
-      num('さかのぼれる日数', () => draft.staffEdit.days, x => { draft.staffEdit.days = x; }, '日前まで', '0なら、その営業日の記録だけ。先の日付の予定・希望休はいつでも入れられます。'),
+      num('さかのぼれる日数', () => draft.staffEdit.days, x => { draft.staffEdit.days = x; }, '日前まで', '0なら、その日の記録だけ。'),
       field('バイトが直せる記録', null, h('div', { class: 'checks' }, STAFF_TABLES.map(([key, label]) =>
         h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: draft.staffEdit.tables.includes(key),
@@ -110,18 +109,16 @@ function renderForm(root, app) {
           h('span', {}, label)))))),
 
     card('レジの回収と小口現金',
-      swOnOff('バイトも、オーナーの回収を入れられる', () => draft.staffCanCollect !== false, x => { draft.staffCanCollect = x; },
-        'オーナーがレジから抜いた分（仕入れ・支出には入りません）。いいえにすると、店長だけが入れられます。'),
+      swOnOff('バイトも、オーナーの回収を入れられる', () => draft.staffCanCollect !== false, x => { draft.staffCanCollect = x; }),
       num('小口現金の最初の残高', () => draft.pettyCashStart, x => { draft.pettyCashStart = x; }, '円',
-        'アプリで小口を使い始める前に、小口にあった金額。わかったら入れてください（入れるまでは0から数えます）。レジの現金・月次には混ぜません。'),
+        'アプリで使い始める前に、小口にあった金額。'),
       ),
 
     card('バイトに見せる範囲',
-      h('p', { class: 'help' }, '今日・店内・予定はいつも見せます。分析とその他（勤怠・仕入れ・固定費・設定）は店長だけです。'),
       h('div', { class: 'vis' },
         sw('予定の幹事の連絡先', () => v.eventContact, x => { v.eventContact = x; }),
-        sw('月の売上目標までの「あと」（今日の画面）', () => v.countdown !== false, x => { v.countdown = x; }),
-        sw('過ぎた日の締めと会計（今日の画面の「過ぎた日を見る」）', () => v.pastDays !== false, x => { v.pastDays = x; }))),
+        sw('月の売上目標までの「あと」', () => v.countdown !== false, x => { v.countdown = x; }),
+        sw('過ぎた日の締めと会計', () => v.pastDays !== false, x => { v.pastDays = x; }))),
 
     card('目標',
       num('月の売上（月ごとの目標がない月に使う）', () => tg.monthlySales, x => { tg.monthlySales = x; }, '円'),
@@ -139,18 +136,18 @@ function renderForm(root, app) {
 
     card('店長モード',
       num('何もしないまま、この分数たったらバイトの画面に戻る', () => draft.mgrIdleMinutes ?? 10, x => { draft.mgrIdleMinutes = x; }, '分',
-        '上の帯の「終わる」でも、いつでも戻れます。アプリが裏に回ったときも戻ります。'),
+        'アプリが裏に回ったときも戻ります。'),
       ),
 
     card('店長報酬',
       num('店長報酬（月額）', () => draft.managerFee, x => { draft.managerFee = x; }, '円',
-        '月次の支出に入ります（9月・10月の分も同じ金額で計算します）。店長だけが見られます。'),
+        '月次の支出に入ります。店長だけが見られます。'),
       ),
 
     card('スタッフと時給',
-      field('店長の名前', 'シフトの選び方（予定・閉店・スプシの月のタブ）に出ます。勤怠の対象ではありません。',
+      field('店長の名前', null,
         h('input', { class: 'input', type: 'text', value: draft.managerName || '', oninput: e => { draft.managerName = e.target.value.trim(); dirty(); } })),
-      num('時給の初期値', () => draft.defaultWage, x => { draft.defaultWage = x; }, '円', '新しく足すスタッフの時給です。人ごとに変えられます。'),
+      num('時給の初期値', () => draft.defaultWage, x => { draft.defaultWage = x; }, '円', null),
       staffEditor(app)),
 
     card('暗証番号を変える', pinChanger(app)),
@@ -174,7 +171,7 @@ function monthlyTargetsEditor(draft, dirty, app) {
   const paint = () => {
     const keys = Object.keys(draft.monthlyTargets).sort();
     put(box,
-      h('p', { class: 'help' }, '月ごとに違う金額を入れられます。入れていない月は、上の「月の売上」を使います。0にすると、その月は決めていない扱いです。今日の画面の「あと」と、予定の画面の月の上に出ます。'),
+      h('p', { class: 'help' }, '入れていない月は、上の「月の売上」を使います。'),
       keys.map(k => h('div', { class: 'with-unit target-row' },
         h('span', { class: 'tg-month' }, monthLabel(k)),
         h('input', { class: 'input num', type: 'number', inputmode: 'numeric', min: 0, value: String(draft.monthlyTargets[k] ?? ''),
@@ -255,7 +252,7 @@ function orderPricesEditor(draft, dirty, app) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) {
     return h('p', { class: 'help' }, `今は、どの種類も ${orderPrices(app.settings, ORDER_KINDS[0]).map(yen).join('・')} のボタンです。GASを 0.23.0 に貼り替えると、種類ごとに変えられます。`);
   }
-  return [h('p', { class: 'help' }, '店内で卓を広げて、追加の種類を押したときに出るボタン。ほかの金額は、そのとき手打ちできます。'),
+  return [
     ORDER_KINDS.map(k => priceListEditor(k, draft.orderPrices, k, orderPrices(app.settings, k), dirty))];
 }
 
@@ -275,7 +272,7 @@ function staffEditor(app) {
           h('input', { type: 'checkbox', checked: s.active !== false,
             onchange: e => app.sync.save('staff', s.id, { active: e.target.checked }).then(paint) }),
           h('span', { class: 'switch-ui' }), h('span', { class: 'switch-text' }, s.active !== false ? '在籍' : 'やめた'))))
-      : [h('p', { class: 'muted' }, 'まだいません。岡本さん（店長）は勤怠の対象外なので、足さなくて大丈夫です。')]));
+      : [h('p', { class: 'muted' }, 'まだいません（店長は足さなくて大丈夫です）')]));
   };
   const name = h('input', { class: 'input', type: 'text', placeholder: '名前' });
   const add = async () => {

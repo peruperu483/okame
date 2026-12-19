@@ -42,7 +42,7 @@ export function mountCountdown(app, month) {
     box.hidden = false;
     if (!r.hasTarget) {
       return put(box, h('div', { class: 'lab' }, `${monthLabel(r.month)}の売上目標`),
-        h('div', { class: 'small muted2' }, '目標がまだ入っていません。店長が、予定の画面の月の上か、設定で入れると、「あと いくら」が出ます。'));
+        h('div', { class: 'small muted2' }, '売上目標がまだ入っていません'));
     }
     const left = r.remaining; // 見込みを入れた残り
     const firmLeft = r.target - r.confirmed; // 確定だけの残り
@@ -55,7 +55,7 @@ export function mountCountdown(app, month) {
       h('div', { class: 'lab' }, `${monthLabel(r.month)}の売上目標`),
       h('div', { class: 'cd-big num' + (done ? ' ok' : '') },
         done ? `目標まで あと ${yen(0)}（${firmLeft <= 0 ? '達成' : '見込みで達成'}）` : `目標まで あと ${yen(left)}`),
-      h('div', { class: 'cd-sub num' }, firmLeft <= 0 ? `確定だけで達成（＋${yen(-firmLeft)}）` : `確定だけだと あと ${yen(firmLeft)}`),
+      firmLeft === left ? null : h('div', { class: 'cd-sub num' }, firmLeft <= 0 ? `確定だけで達成（＋${yen(-firmLeft)}）` : `確定だけだと あと ${yen(firmLeft)}`),
       h('div', { class: 'cd-cap num' }, `月の売上 ${yen(r.target)} の ${pct}%（見込み込み）`),
       h('div', { class: 'cd-bar', 'aria-hidden': 'true' },
         h('div', { class: 'cd-fill', style: { width: firmW + '%' } }),
@@ -71,7 +71,7 @@ export function mountCountdown(app, month) {
     } catch (e) {
       if (mine !== seq) return;
       if (e.code === 'forbidden' || e.code === 'bad_action') { box.hidden = true; return; } // 見せない設定／古いGAS
-      if (!shown) put(box, h('div', { class: 'small muted2' }, '月の売上目標までの残りは、つながると出ます。'));
+      if (!shown) put(box, h('div', { class: 'small muted2' }, 'つながると出ます'));
     }
   }
   const schedule = () => { clearTimeout(timer); timer = setTimeout(() => refresh(), 3000); };
@@ -136,8 +136,8 @@ export function eventEndPicker(app, { mode = 'dur', minutes = '', end = '', bizD
   const changed = () => { paintNote(); onChange?.(cur); };
   function paintNote() {
     const at = eventEndAt(cur, baseAt(), bizDate(), app.settings?.bizDayCutoffHour ?? 12);
-    note.textContent = !at ? (cur.mode === 'dur' ? '時間を選んでください' : '終わる時刻を入れてください')
-      : cur.mode === 'dur' ? `終了 ${fmtHM(at)} の予定（入店から${fmtDuration(cur.minutes)}）` : `終了 ${fmtHM(at)} の予定`;
+    note.textContent = !at ? ''
+      : cur.mode === 'dur' ? `終了 ${fmtHM(at)}` : '';
   }
   function paintBody() {
     put(body, cur.mode === 'dur'

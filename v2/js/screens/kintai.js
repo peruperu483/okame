@@ -76,7 +76,7 @@ export function renderKintai(root, app) {
       h('b', {}, '固定のスタッフを追加'),
       h('label', { class: 'lab' }, '名前'), h('input', { class: 'input', type: 'text', placeholder: '例：みか', value: ns.name, oninput: e => { ns.name = e.target.value; } }),
       h('label', { class: 'lab' }, '時給'), h('input', { class: 'input', type: 'number', inputmode: 'numeric', value: ns.wage, oninput: e => { ns.wage = e.target.value; } }),
-      h('label', { class: 'lab' }, '交通費（1日あたり。なければ空欄）'), h('input', { class: 'input', type: 'number', inputmode: 'numeric', placeholder: '例：2000', value: ns.trans, oninput: e => { ns.trans = e.target.value; } }),
+      h('label', { class: 'lab' }, '交通費（1日。なければ空欄）'), h('input', { class: 'input', type: 'number', inputmode: 'numeric', placeholder: '例：2000', value: ns.trans, oninput: e => { ns.trans = e.target.value; } }),
       h('button', {
         class: 'btn btn-primary', onclick: async () => {
           const name = ns.name.trim(), wage = Number(ns.wage);
@@ -84,7 +84,7 @@ export function renderKintai(root, app) {
           if (st.staff.some(x => x.name === name)) { Object.assign(st, { msg: '同じ名前の人がいます', bad: true }); return paintForm(); }
           const id = uuid();
           // 保存すると画面が描き直されるので、選ぶ人とお知らせは先に決めておく
-          Object.assign(st, { showAdd: false, ns: { name: '', wage: String(app.settings.defaultWage || ''), trans: '' }, msg: `${name} を固定のスタッフに追加しました（スプシでは単独の行になります）`, bad: false });
+          Object.assign(st, { showAdd: false, ns: { name: '', wage: String(app.settings.defaultWage || ''), trans: '' }, msg: `${name} を固定のスタッフに追加しました`, bad: false });
           st.f.staffId = id;
           await app.sync.save('staff', id, { name, wage, transport: Number(ns.trans) || 0, active: true, order: st.staff.length + 1 });
         }
@@ -133,7 +133,7 @@ export function renderKintai(root, app) {
             h('div', { class: 'small muted2' }, `${sum.others.count}件` + (sum.others.names.length ? `（${sum.others.names.join('・')}）` : '')),
             h('b', { class: 'num big20' }, yen(sum.others.cost))))),
       h('section', { class: 'dcard' },
-        h('h3', {}, '記録（新しい順）'),
+        h('h3', {}, '記録'),
         live.length ? live.sort((a, b) => b.bizDate.localeCompare(a.bizDate) || String(b.createdAt).localeCompare(String(a.createdAt))).map(r =>
           h('div', { class: 'rec-row' + (st.editId === r.id ? ' editing' : '') },
             h('span', { class: 'rec-date' }, fmtMD(r.bizDate)),
@@ -144,8 +144,7 @@ export function renderKintai(root, app) {
             String(r.id).startsWith('cm-') ? h('span', { class: 'small muted2 rec-hint' }, '今日の画面で直す') : [ // レジの出し入れの内訳（スタッフへの支払い）から自動で入った分
               h('button', { class: 'btn btn-xs', onclick: () => edit(r) }, '直す'),
               h('button', { class: 'btn btn-xs danger', onclick: () => remove(r) }, '消す')]))
-          : h('div', { class: 'muted2 pad' }, 'この月の記録はまだありません。'),
-        h('div', { class: 'small muted2' }, '直した・消した記録は、修正前の内容と一緒に操作履歴に残ります。')));
+          : h('div', { class: 'muted2 pad' }, 'この月の記録はまだありません。')));
   }
 
   function edit(r) {
@@ -159,7 +158,7 @@ export function renderKintai(root, app) {
   }
 
   async function remove(r) {
-    const reason = await pickReason(`${fmtMD(r.bizDate)} ${r.name} の記録を消す`, ['打ち間違い', '二重に入れた', 'その他'], '消しても、修正前の内容は操作履歴に残ります。');
+    const reason = await pickReason(`${fmtMD(r.bizDate)} ${r.name} の記録を消す`, ['打ち間違い', '二重に入れた', 'その他']);
     if (!reason) return;
     if (st.editId === r.id) { st.editId = null; st.f = blank(); }
     await app.sync.save('attendance', r.id, { status: ST_DEL }, { log: { type: '勤怠を消す', reason, before: pick(r, KEYS) } });

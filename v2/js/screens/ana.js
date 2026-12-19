@@ -16,7 +16,7 @@ function ordersCard(orders, note) {
   const rows = ORDER_ROWS.map(k => [k, orders[k] || { amount: 0, count: 0 }]);
   const sum = rows.reduce((a, [, o]) => a + o.amount, 0), cnt = rows.reduce((a, [, o]) => a + o.count, 0);
   sec.append(
-    h('div', { class: 'small muted2' }, `店内で卓に足した注文。合計 ${yen(sum)}・${cnt}件。延長と、入店のときの金額（飲み放題など）は入りません。前の版の追加（種類なし）は「その他」に数えます。`),
+    h('div', { class: 'small muted2' }, `合計 ${yen(sum)}・${cnt}件（延長は入りません）`),
     ...rows.map(([k, o]) => h('div', { class: 'brow' },
       h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, k), h('span', { class: 'pct' }, `${o.count}件`), h('b', { class: 'num amt' }, yen(o.amount))),
       h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(o.amount, sum) + '%' } })))));
@@ -26,9 +26,9 @@ function ordersCard(orders, note) {
 /** 単品メニューの品ごとの杯数と売上（月次と傾向で同じ形）。menu がないとき（古いGAS）は note を出す */
 function menuCard(menu, note) {
   const sec = h('section', { class: 'dcard' }, h('h2', {}, '単品メニュー（品ごと）'));
-  if (!menu || !menu.length) { sec.append(h('div', { class: 'small muted2' }, menu ? 'この期間の単品メニューは、まだありません。' : note)); return sec; }
+  if (!menu || !menu.length) { sec.append(h('div', { class: 'small muted2' }, menu ? 'まだありません' : note)); return sec; }
   const sum = menu.reduce((a, o) => a + o.amount, 0), cnt = menu.reduce((a, o) => a + o.count, 0);
-  sec.append(h('div', { class: 'small muted2' }, `合計 ${cnt}杯・${yen(sum)}。売上の多い順。`),
+  sec.append(h('div', { class: 'small muted2' }, `合計 ${cnt}杯・${yen(sum)}`),
     ...menu.map(o => h('div', { class: 'brow' },
       h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, o.name), h('span', { class: 'pct' }, `${o.count}杯`), h('b', { class: 'num amt' }, yen(o.amount))),
       h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(o.amount, sum) + '%' } })))));
@@ -62,7 +62,7 @@ export function renderAna(root, app) {
 
   // ===== 月次 =====
   async function loadMonthly() {
-    put(body, h('div', { class: 'empty' }, '読み込んでいます…（GASから月次を計算します）'));
+    put(body, h('div', { class: 'empty' }, '読み込んでいます…'));
     try {
       const r = await app.post('monthly', { month: st.month });
       paintMonthly(r.summary, r.prev);
@@ -98,7 +98,7 @@ export function renderAna(root, app) {
     if (s.event) payItems.push([s.legacy ? '団体（支払い方法の記録なし）' : 'イベント（上の3つには含めません）', s.event]);
     const payWhole = payItems.reduce((a, [, v]) => a + v, 0);
     put(body,
-      s.legacy ? h('div', { class: 'note' }, 'この月は、管理シートから取り込んだ数字です（「過去の月次」タブ）。') : null,
+      s.legacy ? h('div', { class: 'note' }, 'この月は、管理シートから取り込んだ数字です。') : null,
       h('div', { class: 'dash-top' },
         h('div', { class: 'dcard hero' },
           h('div', { class: 'hero-lab' }, `${monthLabel(s.month)}の売上`),
@@ -116,17 +116,15 @@ export function renderAna(root, app) {
           h('div', { class: 'lab' }, '差し引き'),
           h('div', { class: 'big30 num ' + (s.profit < 0 ? 'neg' : '') }, s.profit == null ? 'GASを0.7.0に' : yen(s.profit)), // 古いGASのときは、貼り替えを促す
           h('div', { class: 'small muted2' }, `売上 ${yen(s.sales)} − 支出 ${yen(s.expenses)}`),
-          h('div', { class: 'small muted2' }, '支出に店長報酬を含みます'),
+          h('div', { class: 'small muted2' }, '店長報酬を含む'),
           partial ? h('div', { class: 'small warn' }, `${upto}日までの売上。固定費と店長報酬は1か月分`) : null)),
       h('div', { class: 'dash-two' },
         h('section', { class: 'dcard' }, h('h2', {}, '支払い方法'),
-          h('div', { class: 'small muted2' }, '割合は、売上全体に対するものです。' + (s.legacy ? '' : 'イベントの支払い方法は、今日の画面で見られます。')),
           bars(payItems, payWhole)),
-        h('section', { class: 'dcard' }, h('h2', {}, '種類'), s.legacy ? h('div', { class: 'small muted2' }, '管理シートには種類の内訳がありません（イベントのみ）。') : null,
+        h('section', { class: 'dcard' }, h('h2', {}, '種類'), s.legacy ? h('div', { class: 'small muted2' }, '管理シートには、種類の内訳がありません') : null,
           bars(KINDS.map(k => [k, s[{ '飲み放題': 'nomi', '常連': 'regular', '単品': 'tanpin', 'イベント': 'event' }[k]] || 0]).filter(([k, v]) => k !== '常連' || v), s.sales),
-          s.regularGroups ? row('常連', `${s.regularGroups}組・${s.regularGuests}名・${yen(s.regular || 0)}`, 'strong') : null,
-          s.regularGroups ? h('div', { class: 'small muted2' }, '常連の売上も、支払い方法（現金・キャッシュレス・ポイント）の中に入っています。入店の「常連」は2026年12月になくしました。') : null)),
-      ordersCard(s.orders, s.legacy ? '管理シートには、追加の種類の内訳がありません。' : 'GASを0.23.0に貼り替えると出ます。'),
+          s.regularGroups ? row('常連', `${s.regularGroups}組・${s.regularGuests}名・${yen(s.regular || 0)}`, 'strong') : null)),
+      ordersCard(s.orders, s.legacy ? '管理シートには、種類の内訳がありません' : 'GASを0.23.0に貼り替えると出ます。'),
       s.legacy ? null : menuCard(s.menu, 'GASを0.24.0に貼り替えると出ます。'),
       h('div', { class: 'dash-two' },
         h('section', { class: 'dcard' }, h('h2', {}, '支出の内訳'),
@@ -146,7 +144,7 @@ export function renderAna(root, app) {
           row('営業日数', s.openDays + '日'),
           row('前月比（来客）', noGuests ? '記録なし' : signedPct(s.guests, p.guests)))),
       h('div', { class: 'row-between' },
-        h('span', { class: 'small muted2' }, '運用開始日より前（試運転）の記録は数えていません。'),
+        h('span', { class: 'small muted2' }, '試運転の記録は入っていません'),
         h('button', {
           class: 'btn', onclick: async e => {
             e.target.disabled = true;
@@ -192,14 +190,14 @@ export function renderAna(root, app) {
     const dmax = Math.max(1, ...dows.map(x => x[1]));
     const tile = (label, value, note) => h('div', { class: 'dcard' }, h('div', { class: 'lab' }, label), h('div', { class: 'big30 num' }, value), h('div', { class: 'small muted2' }, note || ''));
     put(body,
-      h('div', { class: 'small muted2' }, `${fmtMD(st.from)}〜${fmtMD(st.to)}・精算済みの組から計算${all.some(v => v.trial) ? '（試運転の記録も含みます）' : ''}`),
+      h('div', { class: 'small muted2' }, `${fmtMD(st.from)}〜${fmtMD(st.to)}・精算済みの組${all.some(v => v.trial) ? '（試運転の記録も含みます）' : ''}`),
       h('div', { class: 'grid4' },
         tile('売上', yen(sales), `${done.length}組・${people}名`),
-        tile('客単価', people ? yen(sales / people) : '—', '売上÷来客数'),
+        tile('客単価', people ? yen(sales / people) : '—', ''),
         tile('1組の平均人数', done.length ? (people / done.length).toFixed(1) + '名' : '—', stay.length ? `平均の滞在 ${Math.round(stay.reduce((a, b) => a + b, 0) / stay.length)}分` : ''),
-        tile('飲み放題の時間超過', over + '組', '時間（延長を含む）を過ぎて退店した組')),
+        tile('飲み放題の時間超過', over + '組', '')),
       h('div', { class: 'dash-two' },
-        h('section', { class: 'dcard' }, h('h2', {}, '時間帯別の入店（組）'), h('div', { class: 'small muted2' }, '何時台に客が来ているか'),
+        h('section', { class: 'dcard' }, h('h2', {}, '時間帯別の入店（組）'),
           h('div', { class: 'hbars' }, hours.map((x, i) => h('div', { class: 'hbar' },
             h('b', { class: 'small' }, String(hc[i])),
             h('div', { class: 'hbar-in' + (hc[i] ? '' : ' zero'), style: { height: Math.max(4, Math.round(hc[i] / hmax * 120)) + 'px' } }),
@@ -214,8 +212,7 @@ export function renderAna(root, app) {
         h('div', { class: 'hbars' }, dows.map(([w, v, n]) => h('div', { class: 'hbar' },
           h('b', { class: 'small' }, v ? yen(v) : ''),
           h('div', { class: 'hbar-in' + (v ? '' : ' zero'), style: { height: Math.max(4, Math.round(v / dmax * 120)) + 'px' } }),
-          h('span', { class: 'small muted2' }, `${w}（${n}日）`))))),
-      h('div', { class: 'small muted2' }, 'あとで足すもの：イベント別の売上、前年比。'));
+          h('span', { class: 'small muted2' }, `${w}（${n}日）`))))));
   }
 
   setPeriod();

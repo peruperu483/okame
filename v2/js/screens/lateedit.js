@@ -135,7 +135,7 @@ export function openLateVisit(app, { date, visit = null }) {
   async function save() {
     const res = lateVisitPatch(visit, input(), S, uuid, nowIso());
     if (!res.ok) return;
-    const reason = await pickReason(isNew ? 'この組を足す理由' : `${label(visit)}を直す理由`, LATE_REASONS, '操作履歴に、日・直す前と後の内容と一緒に残ります。');
+    const reason = await pickReason(isNew ? 'この組を足す理由' : `${label(visit)}を直す理由`, LATE_REASONS);
     if (!reason) return; // 選ばなかったら、パネルはそのまま
     done = true;
     close();
@@ -156,7 +156,7 @@ export function openLateVisit(app, { date, visit = null }) {
   }
 
   async function cancelGroup() {
-    const reason = await pickReason(`${label(visit)}を取り消す`, LATE_REASONS, '売上から外れます。記録は消えず、操作履歴に残ります。');
+    const reason = await pickReason(`${label(visit)}を取り消す`, LATE_REASONS, '売上から外れます。');
     if (!reason) return;
     done = true;
     close();
@@ -170,22 +170,21 @@ export function openLateVisit(app, { date, visit = null }) {
   return new Promise(resolve => {
     close = openSheet(c => [
       h('h2', {}, isNew ? `${fmtMD(date)}に組を足す` : `${label(visit)}を直す（${fmtMD(date)}）`),
-      h('p', { class: 'help' }, '店長があとから直します。この日の締めの数字は自動で計算し直し、数えた現金は変えません。操作履歴に残ります。'),
+      h('p', { class: 'help' }, '締めの数字も計算し直します（数えた現金はそのまま）。'),
       isNew ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '種類'),
         seg(KINDS.filter(k => k !== KIND_REGULAR || visit?.kind === KIND_REGULAR), s.kind, k => {
           s.kind = k; s.unit = defaultUnit(k); s.totalTouched = false; s.total = ''; totalInput.value = '';
           paintUnit(); refresh(true);
         }, { size: 'lg' })) : null,
-      h('div', { class: 'field' }, h('div', { class: 'field-label' }, '名前（空でもよい）'),
-        h('input', { class: 'input', type: 'text', maxlength: 20, value: s.name, placeholder: '苗字か仮名', oninput: e => { s.name = e.target.value; } })),
+      h('div', { class: 'field' }, h('div', { class: 'field-label' }, '名前'),
+        h('input', { class: 'input', type: 'text', maxlength: 20, value: s.name, placeholder: '空でもOK（苗字か仮名）', oninput: e => { s.name = e.target.value; } })),
       h('div', { class: 'field' }, h('div', { class: 'field-label' }, '人数'),
         stepper(s.people, { min: unitEv ? 0 : 1, max: 99, onChange: v => { s.people = v; refresh(true); } })),
       unitBox,
-      isNew ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '入店した時刻（並び順に使います）'),
+      isNew ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '入店した時刻'),
         h('input', { class: 'input', type: 'time', value: s.time, oninput: e => { s.time = e.target.value || '21:00'; } })) : null,
-      extras > 0 ? h('div', { class: 'help' }, `追加・延長が ${yen(extras)} 入っています（そのまま残します）。合計金額は、追加・延長を含めた金額です。`) : null,
-      h('div', { class: 'field' }, h('div', { class: 'field-label' }, '合計金額'), totalInput,
-        h('p', { class: 'help' }, '人数×料金から自動で入ります。違う金額のときは、ここを打ち直します。')),
+      extras > 0 ? h('div', { class: 'help' }, `合計には、追加・延長 ${yen(extras)} も入っています。`) : null,
+      h('div', { class: 'field' }, h('div', { class: 'field-label' }, '合計金額'), totalInput),
       h('div', { class: 'field' }, h('div', { class: 'field-label' }, '支払い方法と受け取った金額'), paysBox),
       statusEl,
       h('div', { class: 'btn-row' },

@@ -35,9 +35,8 @@ export function renderTanpinEdit(root, app) {
   function paint() {
     const can = canEditMenu(app);
     put(headBox, subHead('単品メニュー', null, can ? h('button', { class: 'btn btn-primary', onclick: () => edit(null) }, '＋ 品を足す') : null));
-    if (!can) return put(body, h('div', { class: 'note' }, 'ここで品を直すには、GASを 0.24.0 に貼り替えてください。卓の追加の「単品メニュー」は、今のままでも使えます。'));
+    if (!can) return put(body, h('div', { class: 'note' }, 'ここで品を直すには、GASを 0.24.0 に貼り替えてください。'));
     put(body,
-      h('p', { class: 'help' }, '卓の「追加 → 単品メニュー」に出る品です。押すと直せます。値段を変えても、もう卓に足した分は変わりません。'),
       cats.map(c => h('section', { class: 'dcard' },
         h('h2', {}, c.label),
         h('div', { class: 'rows' }, c.items.length ? c.items.map((it, i) => row(c, it, i)) : h('div', { class: 'small muted2' }, '品がありません。')),
@@ -104,8 +103,7 @@ export function renderTanpinEdit(root, app) {
       h('div', { class: 'te-photo-btns' },
         h('button', { class: 'btn btn-sm', onclick: () => file.click() }, '写真を選ぶ'),
         d.image !== 'none' && (d.image || first) ? h('button', { class: 'btn btn-sm', onclick: () => setImg(first ? 'none' : '') }, '写真なしにする') : null,
-        first && d.image ? h('button', { class: 'btn btn-sm', onclick: () => setImg('') }, 'はじめの写真に戻す') : null,
-        h('span', { class: 'small muted2' }, '写真がないときは、グラスの絵が出ます。')),
+        first && d.image ? h('button', { class: 'btn btn-sm', onclick: () => setImg('') }, 'はじめの写真に戻す') : null),
       file);
     paintPhoto();
 
@@ -151,7 +149,7 @@ export function renderTanpinEdit(root, app) {
       h('div', { class: 'subform' },
         h('label', { class: 'lab', for: 'te-name' }, '品名'),
         h('input', { id: 'te-name', class: 'input', type: 'text', maxlength: 40, value: d.name, oninput: e => { d.name = e.target.value; } }),
-        h('label', { class: 'lab', for: 'te-en' }, '英字名（空でもよい）'),
+        h('label', { class: 'lab', for: 'te-en' }, '英字名（空でもOK）'),
         h('input', { id: 'te-en', class: 'input', type: 'text', maxlength: 60, value: d.nameEn, oninput: e => { d.nameEn = e.target.value; } }),
         h('label', { class: 'lab', for: 'te-price' }, '値段（1杯・円）'),
         h('input', { id: 'te-price', class: 'input', type: 'number', inputmode: 'numeric', min: 1, step: 1, value: d.price, oninput: e => { d.price = e.target.value; } }),
@@ -167,7 +165,7 @@ export function renderTanpinEdit(root, app) {
   function askDelete(it, closeEdit) {
     openSheet(close => [
       h('h2', {}, `${it.name} を消しますか？`),
-      h('p', { class: 'help' }, 'メニューに出なくなります。もう卓に足した分と、売上は変わりません。「消した品」から戻せます。'),
+      h('p', { class: 'help' }, 'もう卓に足した分は変わりません。あとから戻せます。'),
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn', onclick: close }, 'やめる'),
         h('button', {

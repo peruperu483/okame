@@ -175,6 +175,21 @@ export const paidTotal = v => livePays(v).reduce((a, p) => a + n(p.amount), 0);
 export const remaining = v => Math.max(0, total(v) - paidTotal(v));
 export const overpaid = v => Math.max(0, paidTotal(v) - total(v));
 
+/**
+ * 割り勘：残りの金額を人数で割る。{ each: 1人の金額, last: 最後の人の金額 }
+ * 割り切れないときは100円単位で切り上げ、最後の人が少なくなる（レジに1円玉・10円玉を置かないため）。金額が小さいときは10円・1円単位
+ */
+export function splitShare(amount, people) {
+  const a = Math.max(0, Math.round(n(amount))), c = Math.max(1, Math.floor(n(people)));
+  if (a % c === 0) return { each: a / c, last: a / c };
+  for (const unit of [100, 10, 1]) {
+    const each = Math.ceil(a / c / unit) * unit;
+    if (each * (c - 1) < a) return { each, last: a - each * (c - 1) };
+  }
+  const each = Math.floor(a / c); // 1人あたりがごく小さいとき：切り捨てて、端数は最後の人
+  return { each, last: a - each * (c - 1) };
+}
+
 /** 受け取りを支払い方法ごとに足す（スプシの列 現金・キャッシュレス・ポイント） */
 export function methodSums(pays) {
   const sum = m => live(pays).filter(p => p.method === m).reduce((a, p) => a + n(p.amount), 0);
@@ -252,8 +267,9 @@ export function orderExtra(kind, amount, name = '') {
 
 /** 単品メニューの品を卓に足す記録（1杯分） */
 export const menuExtra = item => ({ type: EXTRA_ADD, cat: ORDER_MENU, name: String(item.name || '').slice(0, 40), menuId: item.id, amount: n(item.price) });
-/** 数の数え方：単品メニューは「杯」、ほかは「個」 */
-export const qtyUnit = x => (orderKind(x) === ORDER_MENU ? '杯' : '個');
+/** 数の数え方：飲み物は「杯」、食べ物・その他は「個」 */
+const CUP_KINDS = [ORDER_MENU, 'ビール', '日本酒', 'キャストドリンク'];
+export const qtyUnit = x => (CUP_KINDS.includes(orderKind(x)) ? '杯' : '個');
 
 /** 精算済みの組の単品メニューを、品ごとに数える（売上の多い順）：[{ id, name, amount, count }]。品名は新しい記録のもの */
 export function menuSums(visits) {

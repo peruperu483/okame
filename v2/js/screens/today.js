@@ -53,8 +53,7 @@ export function renderToday(root, app) {
       h('div', { class: 'dcard hero' },
         h('div', { class: 'hero-lab' }, st.date ? `${fmtMD(st.date)}の売上（精算済み）` : '今日の売上（精算済み）'),
         h('div', { class: 'hero-big num' }, yen(sum.sales)),
-        h('div', { class: 'hero-sub' }, `${sum.groups}組・${sum.guests}名` + (sum.guests ? `　客単価 ${yen(sum.avg)}` : '')),
-        h('div', { class: 'hero-note' }, '退店して精算が終わった分だけを足しています')),
+        h('div', { class: 'hero-sub' }, `${sum.groups}組・${sum.guests}名` + (sum.guests ? `　客単価 ${yen(sum.avg)}` : ''))),
       h('div', { class: 'dcard' },
         h('div', { class: 'lab' }, '来客（精算済み）'),
         h('div', { class: 'big38 num' }, sum.guests + '名'),
@@ -63,7 +62,7 @@ export function renderToday(root, app) {
       h('div', { class: 'dcard col' },
         h('div', { class: 'lab' }, 'いま店内'),
         h('div', { class: 'big30 num' }, `${sum.inStore}組・${sum.inStorePeople}名`),
-        h('div', { class: 'small muted2' }, `見込み ${yen(sum.expected)}（退店したら売上に加算）`),
+        h('div', { class: 'small muted2' }, `見込み ${yen(sum.expected)}`),
         h('span', { class: 'grow' }),
         h('button', { class: 'btn btn-sm', onclick: () => app.go('store') }, '店内を見る')));
   }
@@ -92,12 +91,9 @@ export function renderToday(root, app) {
   function paintStale() {
     if (st.date) {
       const late = lateEditState(app, st.date);
-      const note = { ok: '店長モードです。「この日に組を足す」と各組の「直す」で、売上を足したり直したりできます。',
-        staff: '見るだけです（足したり直したりは店長。上の「店長モード」から）。',
-        range: '見るだけです（直せるのは今月と先月まで）。',
-        'old-gas': '見るだけです（足したり直したりは、GASの貼り替えが済んでから使えます）。' }[late];
+      const note = { ok: '', staff: '見るだけ（直すのは店長）', range: '見るだけ（直せるのは今月と先月まで）', 'old-gas': '見るだけ（直すには、GASの貼り替えが必要です）' }[late] || '';
       return put(staleBox, h('div', { class: 'alert warn row-between', role: 'status' },
-        h('span', {}, `${fmtMD(st.date)}を見ています。` + note),
+        h('span', {}, `${fmtMD(st.date)}を見ています　` + note),
         h('button', { class: 'btn btn-sm', onclick: () => openDay(null) }, '今日に戻る')));
     }
     // 過ぎた日の締めと会計を見る（バイトに見せるかは設定「バイトに見せる範囲」）
@@ -105,10 +101,10 @@ export function renderToday(root, app) {
     const picker = h('input', { class: 'input past-date', type: 'date', max: yesterday, value: st.pastPick || yesterday, 'aria-label': '見る日', oninput: e => { st.pastPick = e.target.value; } });
     put(staleBox, st.stale.map(x => h('div', { class: 'alert warn row-between', role: 'alert' },
       h('span', {}, `${fmtMD(x.date)}：` + [x.inStore ? `店内に${x.inStore}組残っています` : '', x.unclosed ? '閉店（レジ締め）がまだです' : ''].filter(Boolean).join('。')
-        + (app.canEdit('visits', x.date) ? '' : '（店長に知らせてください。店長モードで直せます）')),
+        + (app.canEdit('visits', x.date) ? '' : '（店長に知らせてください）')),
       h('button', { class: 'btn btn-sm', onclick: () => openDay(x.date) }, 'その日を開く'))),
       app.canSee('pastDays') ? h('div', { class: 'past-pick' },
-        h('span', { class: 'small muted2' }, '過ぎた日の締めと会計を見る'), picker,
+        h('span', { class: 'small muted2' }, '過ぎた日を見る'), picker,
         h('button', { class: 'btn btn-sm', onclick: () => { const d = picker.value; if (d && d <= yesterday) openDay(d); } }, '見る')) : null);
   }
 
@@ -124,8 +120,8 @@ export function renderToday(root, app) {
       row?.closed ? h('div', { class: 'muted2 pad' }, '今日は店休日です')
         : names.length ? [
           h('div', { class: 'staff-chips' }, ordered.map(nm => h('span', { class: 'staff-chip' }, nm))),
-          h('div', { class: 'small muted2' }, actual.length ? '実績（閉店で入れた分）' : 'シフトの予定')]
-          : h('div', { class: 'muted2 pad' }, 'まだ入っていません（予定の画面か、閉店のときに入れます）'));
+          h('div', { class: 'small muted2' }, actual.length ? '実績' : '予定')]
+          : h('div', { class: 'muted2 pad' }, 'まだ入っていません'));
   }
 
   // ===== 精算済みの組 =====
@@ -134,10 +130,9 @@ export function renderToday(root, app) {
     const canEdit = app.canEdit('visits', day());
     const late = st.date && lateEditState(app, st.date) === 'ok'; // 過ぎた日の売上を、店長があとから足す・直す
     put(doneBox,
-      h('h2', {}, '精算済みの組（新しい順）'),
+      h('h2', {}, '精算済みの組'),
       late ? h('div', { class: 'late-add' },
-        h('button', { class: 'btn btn-sm', onclick: () => openLateVisit(app, { date: st.date }) }, '＋ この日に組を足す'),
-        h('span', { class: 'small muted2' }, '打ち忘れなど。足すと締めの数字も計算し直します')) : null,
+        h('button', { class: 'btn btn-sm', onclick: () => openLateVisit(app, { date: st.date }) }, '＋ この日に組を足す')) : null,
       done.length ? done.map(v => h('div', { class: 'drow' },
         h('div', { class: 'drow-time num' }, v.outAt ? fmtHM(v.outAt) : ''),
         h('div', { class: 'drow-main' },
@@ -150,7 +145,7 @@ export function renderToday(root, app) {
   }
 
   async function undo(v) {
-    const reason = await pickReason(`${label(v)}を店内に戻す`, S().cancelReasons, '受け取った分は消えて、もう一度会計します。「操作履歴」に理由と一緒に残ります。');
+    const reason = await pickReason(`${label(v)}を店内に戻す`, S().cancelReasons, '受け取った分は消えて、もう一度会計します。');
     if (!reason) return;
     await app.sync.save('visits', v.id, { status: ST_IN, outAt: '', pays: markAllDeleted(v.pays), ...methodSums([]) },
       { log: { type: '会計の取り消し', reason, before: { status: v.status, outAt: v.outAt, pays: livePays(v), total: total(v) } } });
@@ -176,10 +171,9 @@ export function renderToday(root, app) {
     if (st.regForm === 'out' && st.rOutKind === 'オーナーが回収' && canCollect) {
       form = h('div', { class: 'subform' },
         outPick(),
-        h('div', { class: 'small' }, 'オーナーがレジから抜いた分。仕入れ・支出には入りません（レジの「あるはずの現金」からだけ引きます）'),
         amtInput,
-        h('input', { class: 'input', type: 'text', placeholder: 'メモ（なくてもよい）', value: st.rNote, 'aria-label': 'メモ', oninput: e => { st.rNote = e.target.value; } }),
-        mgr ? [h('label', { class: 'lab' }, '日付（閉店後や休みの日の回収。店長だけ）'),
+        h('input', { class: 'input', type: 'text', placeholder: 'メモ（空でもOK）', value: st.rNote, 'aria-label': 'メモ', oninput: e => { st.rNote = e.target.value; } }),
+        mgr ? [h('label', { class: 'lab' }, '日付'),
           h('input', { class: 'input', type: 'date', max: day(), value: st.rDate || day(), oninput: e => { st.rDate = e.target.value; } })] : null,
         h('button', { class: 'btn btn-primary', onclick: () => saveMove(MOVE_COLLECT) }, '回収を記録'));
     } else if (st.regForm === 'out' && lines) {
@@ -193,12 +187,10 @@ export function renderToday(root, app) {
       }
       form = h('div', { class: 'subform' },
         canCollect ? h('div', { class: 'grid2' }, outPick()) : null,
-        h('div', { class: 'small' }, '出した額を入れて、何に使ったかを1行ずつ足します。仕入れは仕入れに、スタッフへの支払いは人件費に入ります。レジに戻した分はレジから減りません'),
         st.co.el);
     } else if (st.regForm === 'out') {
       form = h('div', { class: 'subform' },
         canCollect ? h('div', { class: 'grid2' }, outPick()) : null,
-        h('div', { class: 'small' }, '買い出しなど。仕入れにも「レジから」として自動で入ります'),
         amtInput,
         h('div', { class: 'grid3' }, pickBtns(S().purchaseCategories || ['飲食物', '備品', 'その他'], st.rCat, c => { st.rCat = c; paintRegister(); })),
         st.rCat === 'その他' ? h('input', { class: 'input', type: 'text', placeholder: 'その他の内容（例：花）', value: st.rNote, 'aria-label': 'その他の内容', oninput: e => { st.rNote = e.target.value; } }) : null,
@@ -207,7 +199,7 @@ export function renderToday(root, app) {
       form = h('div', { class: 'subform' },
         amtInput,
         h('div', { class: 'grid2' }, pickBtns(S().cashInReasons || ['オーナーの補充', 'その他'], st.rReason, r => { st.rReason = r; paintRegister(); })),
-        mgr ? [h('label', { class: 'lab' }, '日付（閉店後や休みの日の補充。店長だけ）'),
+        mgr ? [h('label', { class: 'lab' }, '日付'),
           h('input', { class: 'input', type: 'date', max: day(), value: st.rDate || day(), oninput: e => { st.rDate = e.target.value; } })] : null,
         h('button', { class: 'btn btn-primary', onclick: () => saveMove(MOVE_IN) }, '入金を記録'));
     }
@@ -218,7 +210,7 @@ export function renderToday(root, app) {
         h('button', { class: 'btn pick' + (st.regForm === 'in' ? ' on' : ''), onclick: () => toggleForm('in') }, 'レジに入れる')) : null,
       form,
       st.rMsg ? h('div', { class: 'pay-msg ' + (st.rBad ? 'bad' : 'good'), role: 'status' }, st.rMsg) : null,
-      carried.length ? h('div', { class: 'small muted2' }, 'このあとの営業日に入れた分（開店時の現金に入っています）') : null,
+      carried.length ? h('div', { class: 'small muted2' }, '開店時の現金に入っている分') : null,
       carried.map(m => h('div', { class: 'mrow' },
         h('span', { class: 'num muted2 mtime' }, fmtMD(m.bizDate).slice(0, -3)),
         h('span', { class: 'grow' }, moveLabel(m)),
@@ -289,14 +281,13 @@ export function renderToday(root, app) {
         row('＋ 現金売上', y(c.cash)),
         row('＋ 入金', y(c.cashIn)),
         row('− 出金', y(c.cashOut)),
-        row('− 回収（オーナーが抜いた分）', y(c.collected)),
+        row('− 回収', y(c.collected)),
         row('＝ あるはずの現金', y(c.expectedCash), true),
         row('数えた現金', y(c.countedCash)),
         row(Number(c.lateAdjust) ? '差額（今の記録で計算し直した）' : '差額', signedYen(Number(c.diff) || 0), true),
         Number(c.lateAdjust) ? [h('div', { class: 'lab' }, 'あとから直した分'),
-          row('現金売上の増減（あとから足した・直した分）', signedYen(Number(c.lateAdjust))),
-          row('締めたときの差額', signedYen((Number(c.diff) || 0) + Number(c.lateAdjust))),
-          h('div', { class: 'small muted2' }, '数えた現金は、締めたときのままです。')] : null,
+          row('現金売上の増減', signedYen(Number(c.lateAdjust))),
+          row('締めたときの差額', signedYen((Number(c.diff) || 0) + Number(c.lateAdjust)))] : null,
         h('div', { class: 'small muted2' }, `${fmtHM(c.closedAt)}に閉店` + (st.dayRow?.shiftActual ? `・入った人：${st.dayRow.shiftActual}` : '')),
         h('button', { class: 'btn btn-sm', onclick: async () => { if (!(await app.requireMgr('締め直すのは店長だけです。店長の暗証番号を押してください。'))) return; st.redo = true; paintAll(); } }, canEdit ? '締め直す（店長）' : '店長モードで締め直す'));
     }
@@ -306,7 +297,7 @@ export function renderToday(root, app) {
     if (canEdit && (reg.openFrom === 'none' || st.editOpen)) {
       const inp = h('input', { class: 'input', type: 'number', inputmode: 'numeric', placeholder: '例：30000', value: st.dayRow?.openCash ?? '' });
       openLine = h('div', { class: 'subform' },
-        h('div', { class: 'small' }, reg.openFrom === 'none' ? '開店時のレジの現金を入れてください（最初の1回だけ。次からは前の締めの金額を引き継ぎます）' : '開店時のレジの現金を直す（店長）'),
+        h('div', { class: 'small' }, reg.openFrom === 'none' ? '開店時のレジの現金を入れてください（最初の1回だけ）' : '開店時のレジの現金を直す'),
         h('div', { class: 'inline-add' }, inp, h('button', { class: 'btn btn-primary', onclick: () => saveOpenCash(inp.value) }, '保存')),
         st.editOpen ? h('button', { class: 'btn btn-sm', onclick: () => { st.editOpen = false; paintAll(); } }, 'やめる') : null);
     }
@@ -322,12 +313,12 @@ export function renderToday(root, app) {
       closing && (closingIsStale(closing, sum) || Number(closing.cashIn) !== reg.cashIn || Number(closing.cashOut) !== reg.cashOut || Number(closing.collected || 0) !== reg.collected)
         ? h('div', { class: 'alert warn', role: 'alert' }, '閉店のあとに会計やレジの出し入れが変わりました。締め直してください。') : null,
       openLine,
-      row('開店時のレジの現金' + (reg.openFrom === 'carry' ? '（前日から引き継ぎ）' : reg.openFrom === 'manual' ? '（手で入れた金額）' : ''), reg.openCash == null ? '—' : yen(reg.openCash)),
+      row('開店時のレジの現金' + (reg.openFrom === 'manual' ? '（手で入れた金額）' : ''), reg.openCash == null ? '—' : yen(reg.openCash)),
       mgr && reg.openFrom !== 'none' && !st.editOpen ? h('button', { class: 'linkbtn', onclick: () => { st.editOpen = true; paintAll(); } }, '開店時の現金を直す') : null,
       row('＋ 今日の現金売上', yen(sum.cash)),
-      row('＋ 入金' + (canUseLines(app) ? '（小口から戻した分も）' : ''), yen(reg.cashIn)),
-      row(canUseLines(app) ? '− 出金（出した額 − レジに戻した分）' : '− 出金（買い出し）', yen(reg.cashOut)),
-      row('− 回収（オーナーが抜いた分）', yen(reg.collected)),
+      row('＋ 入金', yen(reg.cashIn)),
+      row('− 出金', yen(reg.cashOut)),
+      row('− 回収', yen(reg.collected)),
       row('＝ あるはずの現金', yen(reg.expected), true),
       h('label', { class: 'lab', for: 'regCash' }, 'レジの現金（数えた金額）'),
       h('input', {
@@ -339,16 +330,15 @@ export function renderToday(root, app) {
         h('div', { class: 'checks' }, memberNames.map(n => h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: st.members.has(n), onchange: e => { st.membersTouched = true; e.target.checked ? st.members.add(n) : st.members.delete(n); paintAll(); } }),
           h('span', {}, n)))),
-        st.dayRow?.shiftPlan ? h('div', { class: 'small muted2' }, `予定：${st.dayRow.shiftPlan}（違っていたら直してください）`) : null] : null,
+        st.dayRow?.shiftPlan ? h('div', { class: 'small muted2' }, `予定：${st.dayRow.shiftPlan}`) : null] : null,
       canEdit ? h('button', { class: 'btn btn-primary btn-close', disabled: inStore.length > 0 || reg.openCash == null, onclick: () => doClose(sum, reg, closing) }, closing ? '締め直す' : '閉店する')
         : h('button', { class: 'btn btn-sm', onclick: async () => { if (await app.requireMgr('前の日の締めは、店長だけができます。店長の暗証番号を押してください。')) paintAll(); } }, '店長モードで締める'),
       st.closeMsg ? h('div', { class: 'pay-msg good', role: 'status' }, st.closeMsg) : null,
-      closing && !st.closeMsg ? h('div', { class: 'small accent' }, `${fmtHM(closing.closedAt)}に閉店しました（数えた現金 ${yen(closing.countedCash)}・差額 ${signedYen(Number(closing.diff) || 0)}）`) : null,
-      h('div', { class: 'small muted2' }, '数えた金額が、次の営業日の開店時の現金になります。'));
+      closing && !st.closeMsg ? h('div', { class: 'small accent' }, `${fmtHM(closing.closedAt)}に閉店しました（数えた現金 ${yen(closing.countedCash)}・差額 ${signedYen(Number(closing.diff) || 0)}）`) : null);
   }
   let diffEl = null;
   function diffLine(diff) {
-    if (diff == null || Number.isNaN(diff)) return h('div', { class: 'diff' }, 'レジの現金を入れると差額が出ます');
+    if (diff == null || Number.isNaN(diff)) return h('div', { class: 'diff' });
     if (diff === 0) return h('div', { class: 'diff ok' }, '差額なし');
     return h('div', { class: 'diff bad' }, diff > 0 ? `差額 ${yen(diff)} 多い` : `差額 ${yen(-diff)} 足りない`);
   }

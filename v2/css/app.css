@@ -102,11 +102,10 @@ button { cursor: pointer; }
 .topbar.mgr .topbar-day { color: rgba(255,255,255,.85); }
 .topbar.mgr .sync-pill { background: #fff; }
 .mgr-chip { font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: #fff; color: var(--mgr); white-space: nowrap; }
-.mgr-note { font-size: 12px; white-space: nowrap; opacity: .9; }
 .mgr-end { min-height: 44px; padding: 0 16px; font-weight: 700; background: #fff; color: var(--mgr); border-color: #fff; }
 .pin-title { text-align: center; }
 .pin-sheet { max-width: 340px; margin: 0 auto; text-align: center; }
-@media (max-width: 760px) { .mgr-note { display: none; } .topbar.mgr .topbar-day { display: none; } }
+@media (max-width: 760px) { .topbar.mgr .topbar-day { display: none; } }
 @media (max-width: 520px) { .topbar .clock { display: none; } .topbar-day { display: none; } }
 
 .main { grid-area: main; min-width: 0; }
@@ -241,7 +240,6 @@ body.has-upd { --upd-h: 52px; }
 .more-item { min-height: 120px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 18px 20px; text-align: left; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); }
 .more-item:active { background: #F5EFE4; }
 .more-title { font-size: 18px; font-weight: 700; }
-.more-desc { font-size: 14px; color: var(--text2); }
 
 /* ===== 暗証番号 ===== */
 .pin-page { max-width: 380px; text-align: center; padding-top: 40px; }
@@ -303,7 +301,6 @@ body.has-upd { --upd-h: 52px; }
 .chip.lo { color: var(--warn); background: var(--warn-bg); }
 .chip.over { color: #93370A; background: #FFEFE6; }
 .pane-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.hint { font-size: 13px; color: var(--text2); }
 .panes { display: flex; align-items: flex-start; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .panes::-webkit-scrollbar { display: none; }
 .pane { flex: 0 0 100%; scroll-snap-align: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; padding: 0 2px 8px; }
@@ -356,18 +353,19 @@ body.has-upd { --upd-h: 52px; }
 .xrow.editing { background: var(--accent-weak); }
 .xlabel { flex-grow: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 同じ追加をまとめた行の個数（押すと1〜15個から選ぶ）と、その行の合計 */
-.xgrp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "lab lab lab sum" "qty . fix del"; gap: 4px; padding: 6px 2px; border-bottom: 1px solid #F0E8DC; border-radius: 0; }
+.xgrp { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "lab lab lab sum sum" "qty more . fix del"; gap: 8px 6px; padding: 12px 2px; border-bottom: 1px solid #F0E8DC; border-radius: 0; }
 .xgrp:last-child { border-bottom: none; }
 .xgrp .xlabel { grid-area: lab; min-width: 0; }
 .xgrp .xsum { grid-area: sum; align-self: center; }
 .xgrp .xqty { grid-area: qty; }
 .xgrp .btn:not(.danger) { grid-area: fix; }
 .xgrp .btn.danger { grid-area: del; }
+.xgrp .btn.xmore { grid-area: more; color: var(--accent); border-color: var(--accent); font-weight: 700; }
 .xgrp .btn { padding: 0 10px; }
 /* 欄が広いとき（縦向き・大きい画面）は1段（行を高くしない） */
 .det-box { container-type: inline-size; }
-@container (min-width: 420px) {
-  .xgrp { grid-template-columns: minmax(0, 1fr) auto auto auto auto; grid-template-areas: "lab qty sum fix del"; align-items: center; padding: 2px; }
+@container (min-width: 560px) {
+  .xgrp { grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; grid-template-areas: "lab qty more sum fix del"; align-items: center; padding: 6px 2px; }
 }
 .xqty { width: auto; min-width: 66px; min-height: 44px; padding: 0 22px 0 8px; font-size: 16px; font-weight: 700; text-align: center;
   background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23555' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 7px center; flex-shrink: 0; }
@@ -416,7 +414,6 @@ body.has-upd { --upd-h: 52px; }
 @media (max-width: 600px) {
   .size-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pane { grid-template-columns: minmax(0, 1fr); }
-  .hint { display: none; }
   .topbar-day > span:first-child { display: none; }
 }
 
@@ -829,3 +826,25 @@ body.has-upd { --upd-h: 52px; }
 .ev-two { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: start; }
 .ev-two .lab { display: block; margin-bottom: 4px; }
 .ev-people { font-size: 22px; font-weight: 700; text-align: center; padding: 0 4px; }
+/* 人数の「10〜」：マスにそのまま数字を打つ（ボタンと同じ見た目の入力欄） */
+.size-many { width: 100%; min-width: 0; text-align: center; -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none; -moz-appearance: textfield; cursor: pointer; }
+.size-many::-webkit-inner-spin-button, .size-many::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.size-many::placeholder { color: inherit; opacity: 1; }
+.size-many:focus { outline: 3px solid var(--accent-weak); border-color: var(--accent); cursor: text; }
+.size-many:focus::placeholder { opacity: .3; }
+/* 合計は、足すと一度弾む（右上から左へふくらむ） */
+.det-total .num { transform-origin: 100% 60%; }
+/* 割り勘：残りの横の小さいボタン */
+.rem-l { display: inline-flex; align-items: center; gap: 10px; }
+.split-btn { font-size: 13px; padding: 0 10px; }
+.rem-row { align-items: center; min-height: 44px; }
+.split-n { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 18px; margin-top: 8px; }
+.split-res { min-height: 84px; text-align: center; }
+.split-res .ext-sum { font-size: 28px; margin: 16px 0 2px; }
+/* 1,024幅の横向き（古いiPadなど）は欄が狭いので、足したもののボタンを2段に */
+@media (orientation: landscape) and (min-width: 800px) and (max-width: 1100px) {
+  .xgrp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "lab sum" "qty more" "fix del"; }
+  .xgrp .xqty { width: 100%; }
+  .plist { padding: 6px; } .prow2 { font-size: 13px; gap: 4px; } .prow2 .grow { white-space: nowrap; letter-spacing: -.02em; } .prow2 .btn { padding: 0 8px; }
+  .rem { font-size: 24px; } .rem-l { gap: 6px; } .split-btn { padding: 0 8px; }
+}

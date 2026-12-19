@@ -38,8 +38,7 @@ export function renderKotei(root, app) {
       }),
       h('div', { class: 'calc-line' }, h('span', { class: 'small' }, '合計'), (totalEl = h('b', { class: 'num big22' }, yen(total)))),
       msgBox(st.msg, st.bad),
-      h('button', { class: 'btn btn-primary btn-save', onclick: save }, '保存する'),
-      h('div', { class: 'small muted2' }, '項目は「設定 → 選ぶ項目 → 固定費の項目」で増やしたり減らしたりできます。直した・消した金額は操作履歴に残ります。'));
+      h('button', { class: 'btn btn-primary btn-save', onclick: save }, '保存する'));
   }
   let totalEl = null;
 

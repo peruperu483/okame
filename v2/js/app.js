@@ -164,7 +164,6 @@ function renderChrome() {
   $('#topbar').classList.toggle('mgr', mgr);
   $('#mgr-band').replaceChildren(...(mgr ? [
     h('span', { class: 'mgr-chip' }, '店長モード'),
-    h('span', { class: 'mgr-note' }, `さわらないまま${auth.idleMinutes()}分で終わります`),
     h('button', { class: 'btn btn-sm mgr-end', onclick: () => { auth.lock(); toast('店長モードを終わりました'); } }, '終わる')
   ] : [
     h('button', { class: 'btn btn-sm mgr-enter', onclick: enterMgr, 'aria-label': '店長モードに入る' }, lockIcon(), '店長モード')
@@ -222,7 +221,7 @@ function route() {
   main.replaceChildren();
   main.scrollTop = 0;
   app.setTitle(screen.label);
-  if (screen.lock && !auth.isMgr()) renderPinGate(main, app, '店長の暗証番号', `「${screen.label}」は店長だけが開けます。暗証番号を入れてください。`);
+  if (screen.lock && !auth.isMgr()) renderPinGate(main, app, '店長の暗証番号', '暗証番号を押してください。');
   else cleanup = screen.render(main, app, sub);
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.id === screen.id));
 }

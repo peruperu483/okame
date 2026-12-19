@@ -40,8 +40,7 @@ export function renderPlan(root, app) {
     put(goalBox, cd.el,
       app.auth.isMgr() ? h('div', { class: 'dcard goal-edit' },
         h('div', { class: 'lab' }, `${monthLabel(st.month)}の売上目標（店長）`),
-        h('div', { class: 'inline-add' }, input, h('span', { class: 'unit' }, '円'), h('button', { class: 'btn btn-primary', onclick: save }, '保存')),
-        h('div', { class: 'small muted2' }, mine ? '月ごとに変えられます。空にすると、設定の「月の売上」になります。' : '入れていない月は、設定の「月の売上」を使います。')) : null);
+        h('div', { class: 'inline-add' }, input, h('span', { class: 'unit' }, '円'), h('button', { class: 'btn btn-primary', onclick: save }, '保存'))) : null);
   }
 
   const live = arr => arr.filter(x => x.status !== ST_DEL);
@@ -122,7 +121,7 @@ export function renderPlan(root, app) {
   function shiftBox(d, row, editable) {
     const boss = app.settings.managerName;
     const names = [...new Set([...(boss ? [boss] : []), ...st.staff.map(s => s.name), ...splitNames(row?.shiftPlan)])];
-    if (!names.length) return h('div', { class: 'small muted2' }, 'シフトは、設定でスタッフを登録すると入れられます。');
+    if (!names.length) return h('div', { class: 'small muted2' }, '設定でスタッフを登録すると入れられます');
     const members = new Set(splitNames(row?.shiftPlan));
     return h('div', { class: 'shift-box' },
       h('div', { class: 'lab' }, 'シフト（予定）'),
@@ -149,8 +148,7 @@ export function renderPlan(root, app) {
         h('span', { class: 'pbadge amber' }, T_REQUEST), h('div', { class: 'grow plan-what' }, h('b', {}, `${r.name} 希望休`))) }))
     ].sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
     return h('div', { class: 'plan-list' },
-      items.length ? items.map(x => x.el()) : h('div', { class: 'empty' }, `${monthLabel(st.month)}の予定はありません。`),
-      h('div', { class: 'small muted2' }, '今日の予定は「店内」の入店（イベント）で選べます。'));
+      items.length ? items.map(x => x.el()) : h('div', { class: 'empty' }, `${monthLabel(st.month)}の予定はありません。`));
   }
 
   // ===== 予定を足す・直す =====
@@ -171,7 +169,7 @@ export function renderPlan(root, app) {
     const inp = (label, key, attrs = {}) => h('div', { class: 'field' }, h('div', { class: 'field-label' }, label),
       h('input', { class: 'input', value: String(v[key]), ...attrs, oninput: ev => { v[key] = ev.target.value; } }));
     const paintFields = () => {
-      if (type === T_CLOSED) return put(fields, h('p', { class: 'help' }, 'この日を店休日にします。カレンダーに出ます。'));
+      if (type === T_CLOSED) return put(fields);
       if (type === T_REQUEST) {
         const names = st.staff.map(s => s.name);
         return put(fields, h('div', { class: 'field' }, h('div', { class: 'field-label' }, '名前'),
@@ -185,7 +183,7 @@ export function renderPlan(root, app) {
           h('input', { class: 'input', type: 'number', inputmode: 'numeric', value: String(v.people), oninput: ev => { v.people = ev.target.value; paintExp(); } })),
         h('div', { class: 'field' }, h('div', { class: 'field-label' }, '1人の単価'), unitPicker(app, v.unitPrice, u => { v.unitPrice = u; paintExp(); })),
         expBox,
-        showContact() ? [inp('幹事の名前', 'contactName'), inp('幹事の連絡先', 'contactInfo', { type: 'tel' })] : h('p', { class: 'help' }, '幹事の名前と連絡先は、店長だけが見て入れられます。'),
+        showContact() ? [inp('幹事の名前', 'contactName'), inp('幹事の連絡先', 'contactInfo', { type: 'tel' })] : h('p', { class: 'help' }, '幹事の連絡先は、店長だけに出ます'),
         inp('メモ', 'memo'));
       paintExp();
     };

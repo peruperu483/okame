@@ -81,7 +81,7 @@ export function cashOutEditor(app, { amount = '', lines = [], doneLabel = '決�
     put(el,
       h('label', { class: 'lab' }, 'レジから出した額'),
       h('input', { class: 'input', type: 'number', inputmode: 'numeric', placeholder: '例：2000', value: st.amt, 'aria-label': 'レジから出した額', oninput: e => { st.amt = e.target.value; paintStatus(); } }),
-      h('div', { class: 'lab' }, '内訳（1行ずつ足す）'),
+      h('div', { class: 'lab' }, '内訳'),
       st.lines.map(lineBox),
       h('div', { class: 'co-add' }, [LINE_BUY, LINE_STAFF, LINE_PETTY, LINE_BACK].map(k => h('button', { class: 'btn btn-sm', onclick: () => addLine(k) }, '＋' + KIND_NAME[k]))),
       statusEl,
@@ -136,7 +136,7 @@ export function pettyCard(app, { moves, day, canEdit }) {
   return [
     h('h2', {}, '小口現金'),
     h('div', { class: 'row-between' }, h('span', {}, '残高'), h('b', { class: 'num big20' }, yen(bal))),
-    h('div', { class: 'small muted2' }, app.settings?.pettyCashStart ? `最初の残高 ${yen(start)}（設定）から数えています。レジの現金とは別です` : '最初の残高はまだ入っていません（0から数えています。店長が設定で入れます）。レジの現金とは別です'),
+    app.settings?.pettyCashStart ? null : h('div', { class: 'small muted2' }, '最初の残高がまだ入っていません（設定）'),
     canEdit ? h('div', { class: 'grid2' },
       h('button', { class: 'btn btn-sm', onclick: () => pettyPay(app, day) }, '小口から払う'),
       h('button', { class: 'btn btn-sm', onclick: () => pettyBack(app, day, bal) }, '小口からレジに戻す')) : null,
@@ -170,7 +170,7 @@ function pettyPay(app, day) {
           }
         }, '払う')));
     paint();
-    return [h('h2', {}, '小口から払う'), h('p', { class: 'help' }, 'レジの現金は変わりません。仕入れ・スタッフへの支払いとして月次にも入ります。'), box];
+    return [h('h2', {}, '小口から払う'), box];
   });
 }
 
@@ -178,7 +178,7 @@ function pettyBack(app, day, bal) {
   openSheet(close => {
     const inp = h('input', { class: 'input', type: 'number', inputmode: 'numeric', placeholder: '金額', 'aria-label': '金額' });
     const msg = h('div', { class: 'co-msg bad', role: 'status' });
-    return [h('h2', {}, '小口からレジに戻す'), h('p', { class: 'help' }, `小口の残高 ${yen(bal)}。戻した分は、レジの「あるはずの現金」に足されます。`), inp, msg,
+    return [h('h2', {}, '小口からレジに戻す'), h('p', { class: 'help' }, `小口の残高 ${yen(bal)}`), inp, msg,
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: close }, 'やめる'),
         h('button', {
           class: 'btn btn-primary', onclick: async () => {
@@ -196,7 +196,7 @@ function pettyList(app, moves, start) {
   const rows = moves.filter(m => m.status !== ST_DEL && pettyEffect(m) !== 0)
     .sort((a, b) => String(b.bizDate).localeCompare(String(a.bizDate)) || String(b.at).localeCompare(String(a.at)));
   openSheet(close => [
-    h('h2', {}, '小口現金の記録（新しい順）'),
+    h('h2', {}, '小口現金の記録'),
     h('div', { class: 'row-between' }, h('span', {}, '残高'), h('b', { class: 'num' }, yen(pettyBalance(moves, start)))),
     rows.length ? rows.map(m => {
       const e = pettyEffect(m);
@@ -213,7 +213,7 @@ function pettyList(app, moves, start) {
           }
         }, '消す') : null);
     }) : h('div', { class: 'muted2 pad' }, 'まだ記録はありません'),
-    h('div', { class: 'small muted2' }, `最初の残高 ${yen(start)}。「レジから出した分を小口へ」は、今日の画面のレジの出し入れで直します。`),
+    h('div', { class: 'small muted2' }, `最初の残高 ${yen(start)}`),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: close }, '閉じる'))
   ]);
 }

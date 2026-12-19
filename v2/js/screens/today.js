@@ -4,7 +4,7 @@ import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, fmtHM, addDays } from '../bizday.js';
 import {
   KINDS, METHODS, ST_IN, ST_OUT, ST_DEL, MOVE_IN, MOVE_OUT, MOVE_COLLECT, MOVE_PETTY_PAY,
-  label, payLabel, total, methodSums, unitLabel, livePays, markAllDeleted, daySummary, pct, registerCalc, registerEffect, moveLabel, validateMove, closingIsStale
+  label, kindLabel, payLabel, total, methodSums, unitLabel, livePays, markAllDeleted, daySummary, pct, registerCalc, registerEffect, moveLabel, validateMove, closingIsStale
 } from '../calc.js';
 import { pickReason } from '../ui.js';
 import { fmtMD, mountCountdown } from './common.js';
@@ -76,7 +76,7 @@ export function renderToday(root, app) {
       h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(v, whole) + '%' } }))));
     put(breakdown,
       h('section', { class: 'dcard' }, h('h2', {}, '支払い方法'), rows(METHODS.map(m => [m, sum[METHOD_KEY[m]]]), methodTotal)),
-      h('section', { class: 'dcard' }, h('h2', {}, '種類'), rows(KINDS.map(k => [k, sum[KIND_KEY[k]]]), sum.sales)));
+      h('section', { class: 'dcard' }, h('h2', {}, '種類'), rows(KINDS.map(k => [k, sum[KIND_KEY[k]]]).filter(([k, v]) => k !== '常連' || v), sum.sales)));
   }
 
   // ===== 前の営業日の未締め・店内に残った組：気づけるように出して、その日を開いて閉店・精算できるようにする =====
@@ -142,7 +142,7 @@ export function renderToday(root, app) {
         h('div', { class: 'drow-time num' }, v.outAt ? fmtHM(v.outAt) : ''),
         h('div', { class: 'drow-main' },
           h('div', { class: 'drow-name' }, `${label(v)}　${v.people}名`),
-          h('div', { class: 'small muted2' }, (v.kind === '常連' ? unitLabel(v) : `${v.kind}` + (unitLabel(v, app.settings) ? `（${unitLabel(v, app.settings)}）` : '')) + `・${payLabel(v)}`)),
+          h('div', { class: 'small muted2' }, (v.kind === '常連' ? unitLabel(v) : `${kindLabel(v, app.settings)}` + (unitLabel(v, app.settings) ? `（${unitLabel(v, app.settings)}）` : '')) + `・${payLabel(v)}`)),
         h('b', { class: 'num' }, yen(total(v))),
         late ? h('button', { class: 'btn btn-xs', onclick: () => openLateVisit(app, { date: st.date, visit: v }) }, '直す') : null,
         canEdit ? h('button', { class: 'btn btn-xs', onclick: () => undo(v) }, '店内に戻す') : null))
@@ -283,7 +283,7 @@ export function renderToday(root, app) {
         closingIsStale(c, sum) ? h('div', { class: 'alert warn', role: 'alert' }, '締めたあとに会計が変わっています（下の数字は締めたときのもの）。') : null,
         row('売上', y(c.sales)), row('組数・来客数', `${Number(c.groups) || 0}組・${Number(c.guests) || 0}名`),
         row('現金・キャッシュレス・ポイント', `${y(c.cash)}・${y(c.cashless)}・${y(c.point)}`),
-        row('飲み放題・常連・単品・イベント', `${y(c.nomi)}・${y(c.regular)}・${y(c.tanpin)}・${y(c.event)}`),
+        Number(c.regular) ? row('飲み放題・常連・単品・イベント', `${y(c.nomi)}・${y(c.regular)}・${y(c.tanpin)}・${y(c.event)}`) : row('飲み放題・単品・イベント', `${y(c.nomi)}・${y(c.tanpin)}・${y(c.event)}`),
         h('div', { class: 'lab' }, 'レジの計算'),
         row('開店時のレジの現金', y(c.openCash)),
         row('＋ 現金売上', y(c.cash)),

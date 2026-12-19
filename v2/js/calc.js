@@ -16,7 +16,13 @@ export const KIND_REGULAR = '常連'; // 1人の料金（設定 regularPrices）
 export const KINDS = [KIND_NOMI, KIND_REGULAR, KIND_TANPIN, KIND_EVENT];
 export const REGULAR_PRICES = [1500, 2000, 2500]; // 設定がないとき（古いGAS）の常連の料金のボタン
 // 飲み放題のプラン（1人の料金）。ボタンは固定（設定で変えられるようにするのは今後の検討。2026-12-15 林）。「その他」は手打ち
-export const NOMI_PLANS = [3000, 4000];
+// 名前・延長の料金は、お店のメニュー（2026-12-20）のとおり。延長は「閉店まで」と「閉店まで1時間以内」の2つ（1人の料金）
+export const PLANS = [
+  { id: 'basic', name: 'ベーシックプラン', short: 'ベーシック', price: 4000, ext: 3000, extHour: 1500 },
+  { id: 'okame', name: 'お香芽プラン', short: 'お香芽プラン', price: 3000, ext: 2000, extHour: 1000 }
+];
+export const NOMI_PLANS = PLANS.map(p => p.price);
+export const PLAN_NAMES = Object.fromEntries(PLANS.map(p => [p.price, p.short])); // 料金のボタンに添える名前
 export const NOMI_NONALC_PRICE = 3000; // ノンアルの人の料金。上のプラン（4,000円など）でも、飲まない人はこの料金
 export const METHODS = ['現金', 'キャッシュレス', 'ポイント'];
 export const ST_IN = '店内';
@@ -88,6 +94,13 @@ export function nomiUnit(v, s) {
   if (n(v.unitPrice) > 0) return n(v.unitPrice);
   return n(v.people) ? Math.round(n(v.base) / n(v.people)) : n(s?.nomiPrice);
 }
+/** 延長の料金を決めるプラン：3,000円より高ければベーシック、それ以外（常連・ほかの金額も）はお香芽プラン */
+export const planOf = (v, s) => (v.kind === KIND_NOMI && nomiUnit(v, s) > PLANS[1].price ? PLANS[0] : PLANS[1]);
+/** 卓の種類の表示：飲み放題は、料金がプランと同じならプランの名前 */
+export function kindLabel(v, s) {
+  const p = v.kind === KIND_NOMI && PLANS.find(x => x.price === nomiUnit(v, s));
+  return p ? p.short : v.kind;
+}
 /** ノンアルの人数（飲み放題の上のプランの組だけ） */
 export const nonAlcCount = v => live(v.extras).filter(x => x.type === EXTRA_NONALC).reduce((a, x) => a + n(x.count), 0);
 /** ノンアルを出すか：飲み放題で、プランがノンアルの料金より高いとき */
@@ -116,7 +129,7 @@ export function unitLabel(v, s) {
   if (v.kind === KIND_REGULAR) return `常連 ${yen(regularUnit(v))} × ${n(v.people)}人`;
   if (v.kind === KIND_NOMI) {
     const u = nomiUnit(v, s), na = nonAlcCount(v);
-    if (!(n(v.unitPrice) > 0) || (u === NOMI_PLANS[0] && !na)) return '';
+    if (!(n(v.unitPrice) > 0) || (u === NOMI_NONALC_PRICE && !na)) return '';
     const drink = n(v.people) - na;
     if (!na) return `${yen(u)} × ${n(v.people)}人`;
     return (drink > 0 ? `${yen(u)} × ${drink}人 ＋ ` : '') + `ノンアル ${yen(NOMI_NONALC_PRICE)} × ${na}人`;
@@ -188,6 +201,23 @@ export function payLabel(v) {
 export function extensionExtra(x, count) {
   const c = Math.max(1, Math.floor(n(count)));
   return { type: EXTRA_EXT, label: x.label, unit: n(x.price), count: c, amount: n(x.price) * c, minutes: n(x.minutes) };
+}
+
+/** 閉店の時刻（25時）。営業日の翌日の1時 */
+export const closeAt = bizDate => {
+  const [y, m, d] = bizDate.split('-').map(Number);
+  return `${new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)}T01:00:00+09:00`;
+};
+/**
+ * プランの延長。which：'close'＝閉店（25時）まで／'hour'＝閉店まで1時間以内（今の終わりか今の時刻の遅いほうから1時間。25時を越えない）
+ * until：この時刻まで。minutes は、until を知らない前の版の端末のため（この延長で延びた分）
+ */
+export function planExtension(v, s, which, count, { nonAlc = false, now = new Date() } = {}) {
+  const plan = nonAlc ? PLANS[1] : planOf(v, s); // ノンアルの人は、入店と同じくお香芽プランの料金
+  const end = Date.parse(v.inAt) + nomiMinutes(v, s) * 60e3, close = Date.parse(closeAt(v.bizDate));
+  const until = which === 'hour' ? Math.max(end, Math.min(close, Math.max(end, now.getTime()) + 3600e3)) : Math.max(end, close);
+  const label = `延長（${which === 'hour' ? '1時間以内' : '閉店まで'}）` + (nonAlc ? 'ノンアル' : '');
+  return { ...extensionExtra({ label, price: which === 'hour' ? plan.extHour : plan.ext, minutes: Math.ceil((until - end) / 60e3) }, count), until: new Date(until + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00' };
 }
 
 /** 追加の種類。前の版の追加（種類なし）・知らない種類は「その他」 */
@@ -299,7 +329,9 @@ export const QTY_MAX = 15; // 個数の選択肢（1〜15個。それより多�
 
 /** 飲み放題の時間（延長を足した合計・分） */
 export function nomiMinutes(v, s) {
-  return n(s.nomiMinutes) + liveExtras(v).filter(x => x.type === EXTRA_EXT).reduce((a, x) => a + n(x.minutes), 0);
+  const ext = liveExtras(v).filter(x => x.type === EXTRA_EXT);
+  const base = n(s.nomiMinutes) + ext.filter(x => !x.until).reduce((a, x) => a + n(x.minutes), 0);
+  return Math.max(base, ...ext.filter(x => x.until).map(x => Math.round((Date.parse(x.until) - Date.parse(v.inAt)) / 60e3))); // 時刻まで延ばした延長は、いちばん遅い時刻まで
 }
 
 /**

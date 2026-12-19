@@ -2,7 +2,7 @@
 import { h, put, toast, uuid, yen } from '../util.js';
 import { monthLabel } from './common.js';
 import { fmtDuration, EVENT_DURATIONS } from '../bizday.js';
-import { ORDER_KINDS, orderPrices } from '../calc.js';
+import { PLANS, ORDER_KINDS, orderPrices } from '../calc.js';
 import { renderPinGate } from './pin.js';
 
 const STAFF_TABLES = [
@@ -70,7 +70,7 @@ function renderForm(root, app) {
       h('button', { class: 'btn', onclick: () => { app.auth.lock(); toast('ロックしました'); } }, 'ロックする')),
 
     card('料金と時間',
-      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円', '入店のときのプランは 3,000円・4,000円・その他（手打ち）。ここは、プランを持たない前の版の組の計算に使います。'),
+      num('飲み放題の料金（1人）', () => draft.nomiPrice, x => { draft.nomiPrice = x; }, '円', '入店のときの料金は「ベーシック」「お香芽プラン」「その他の金額」で選びます。ここは、プランを持たない前の版の組の計算に使います。'),
       num('飲み放題の時間', () => draft.nomiMinutes, x => { draft.nomiMinutes = x; }, '分'),
       num('ラストオーダーの知らせ', () => draft.lastOrderMinutes, x => { draft.lastOrderMinutes = x; }, '分前', '飲み放題の残りがこの時間になったら、カードの色を変えます。'),
       num('営業日の切り替え', () => draft.bizDayCutoffHour, x => { draft.bizDayCutoffHour = x; }, '時', 'この時刻より前は、前日の営業日として数えます（例：12なら、深夜1時の会計は前日の営業）。'),
@@ -78,7 +78,6 @@ function renderForm(root, app) {
         h('input', { class: 'input', type: 'date', value: draft.goLiveDate, oninput: e => { draft.goLiveDate = e.target.value; dirty(); } }))),
 
     card('入店の料金のボタン',
-      priceListEditor('常連の1人の料金', draft, 'regularPrices', [1500, 2000, 2500], dirty, '入店で「常連」を選んだときのボタン。金額＝1人の料金×人数。ほかの金額は入店のときに手打ちできます。'),
       priceListEditor('イベントの1人の単価', draft, 'eventUnitPrices', [3000, 4000, 5000], dirty, '入店と予定で、イベントを選んだときのボタン。'),
       Array.isArray(app.settings.eventDurations) // GASが 0.22.0 になってから（古いGASには保存できないため）
         ? priceListEditor('イベントの時間のボタン', draft, 'eventDurations', EVENT_DURATIONS, dirty, '入店でイベントの「時間指定」を選んだときのボタン。終わりの予定＝入店の時刻＋この時間。半端な時間は「終了時刻」で入れられます。',
@@ -87,8 +86,11 @@ function renderForm(root, app) {
 
     card('卓の追加の金額のボタン（種類ごと）', orderPricesEditor(draft, dirty, app)),
 
-    card('延長', h('p', { class: 'help' }, '料金と時間が決まったら足してください。会計のときに選べるようになります。'),
-      extensionsEditor(draft, dirty)),
+    card('飲み放題のプランと延長',
+      h('p', { class: 'help' }, 'お店のメニューの料金です。閉店は25時で数えます。変えるときは、アプリのほうで直します。'),
+      h('div', { class: 'rows' }, PLANS.map(p => h('div', { class: 'row' },
+        h('span', { class: 'row-main' }, `${p.name}　${yen(p.price)}`),
+        h('span', { class: 'num' }, `延長 閉店まで ${yen(p.ext)} ・ 1時間以内 ${yen(p.extHour)}`))))),
 
     card('売上',
       swOnOff('ポイントを売上に含める', () => draft.pointCountsAsSales, x => { draft.pointCountsAsSales = x; })),
@@ -255,31 +257,6 @@ function orderPricesEditor(draft, dirty, app) {
   }
   return [h('p', { class: 'help' }, '店内で卓を広げて、追加の種類を押したときに出るボタン。ほかの金額は、そのとき手打ちできます。'),
     ORDER_KINDS.map(k => priceListEditor(k, draft.orderPrices, k, orderPrices(app.settings, k), dirty))];
-}
-
-/** 延長の種類（名前・料金・時間） */
-function extensionsEditor(draft, dirty) {
-  const list = h('div', { class: 'rows' });
-  const paint = () => list.replaceChildren(...(draft.extensions.length ? draft.extensions.map((x, i) =>
-    h('div', { class: 'row' },
-      h('span', { class: 'row-main' }, x.label),
-      h('span', {}, `${yen(x.price)} ・ ${x.minutes}分`),
-      h('button', { class: 'btn btn-sm', onclick: () => { draft.extensions.splice(i, 1); paint(); dirty(); } }, '消す')))
-    : [h('p', { class: 'muted' }, 'まだありません。')]));
-  const label = h('input', { class: 'input', type: 'text', placeholder: '名前（例：延長30分）' });
-  const price = h('input', { class: 'input num', type: 'number', inputmode: 'numeric', placeholder: '料金（1人・円）' });
-  const minutes = h('input', { class: 'input num', type: 'number', inputmode: 'numeric', placeholder: '時間（分）' });
-  paint();
-  return h('div', {}, list, h('div', { class: 'inline' }, label, price, minutes,
-    h('button', {
-      class: 'btn', onclick: () => {
-        if (!label.value.trim() || !price.value || !minutes.value) { toast('名前・料金・時間を入れてください', 'err'); return; }
-        draft.extensions.push({ id: uuid(), label: label.value.trim(), price: Number(price.value), minutes: Number(minutes.value) });
-        label.value = price.value = minutes.value = '';
-        paint();
-        dirty();
-      }
-    }, '足す')));
 }
 
 /** スタッフ（表「スタッフ」に保存。店長モードで送る） */

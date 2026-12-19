@@ -1,6 +1,6 @@
 // アプリの外枠：起動・初回のつなぎ込み・ナビ・送信状態・画面の切り替え
 import { GAS_URL, APP_VERSION } from '../config.js';
-import { $, h, toast, uuid } from './util.js';
+import { $, h, put, toast, uuid } from './util.js';
 import { bizDateOf, fmtDay, isTrial, addDays, nowIso } from './bizday.js';
 import { idbStore } from './store.js';
 import { createApi, ApiError, NetworkError } from './api.js';
@@ -44,7 +44,8 @@ app.bizDate = () => bizDateOf(new Date(), app.settings?.bizDayCutoffHour ?? 12);
 app.isTrial = (d = app.bizDate()) => isTrial(d, app.settings?.goLiveDate);
 /** 項目ごとの見せる範囲（今は予定の幹事の連絡先だけ） */
 app.canSee = key => auth.isMgr() || app.settings?.visibility?.[key] !== false;
-app.setTitle = t => { const el = $('#top-title'); if (el) el.textContent = t; };
+const TITLE_EN = { '今日': 'Today', '店内': 'Welcome', '予定': 'Schedule', '分析': 'Report', 'その他': 'More', '単品メニュー': 'A la carte', '勤怠': 'Staff', '仕入れ': 'Purchase', '固定費': 'Monthly', '設定': 'Settings' }; // メニューと同じ、英字の飾り
+app.setTitle = t => { const el = $('#top-title'); if (el) put(el, t, TITLE_EN[t] ? h('span', { class: 'en', lang: 'en', 'aria-hidden': 'true' }, TITLE_EN[t]) : null); };
 app.go = hash => { location.hash = hash; };
 /**
  * 店長の暗証番号が要る操作の前に呼ぶ。店長モードならすぐ true。そうでなければ数字の画面を重ねて出し、入ったら true（画面は作り直さないので、そのまま続きができる）
@@ -169,7 +170,7 @@ function renderChrome() {
     h('button', { class: 'btn btn-sm mgr-enter', onclick: enterMgr, 'aria-label': '店長モードに入る' }, lockIcon(), '店長モード')
   ]));
   $('#nav').replaceChildren(
-    h('div', { class: 'brand' }, 'お香芽'),
+    h('div', { class: 'brand' }, h('span', { class: 'logo', role: 'img', 'aria-label': 'お香芽' })),
     ...SCREENS.map(s => {
       const btn = h('button', { class: 'nav-btn' + (current === s.id ? ' active' : ''), 'data-id': s.id, onclick: () => app.go(s.id) },
         h('span', {}, s.label));
@@ -327,7 +328,8 @@ function showSetup() {
     }
   }, 'つなぐ');
   $('#app').replaceChildren(h('div', { class: 'center-page' },
-    h('h1', {}, 'お香芽 業務アプリ'),
+    h('span', { class: 'logo lg', role: 'img', 'aria-label': 'お香芽' }),
+    h('h1', {}, '業務アプリ'),
     h('p', {}, 'はじめに、この端末をスプシにつなぎます。スプシのメニュー「お香芽 → 共有トークンを表示」に出る文字を入れてください。'),
     isMobileBrowser() && !isStandalone() ? h('div', { class: 'a2hs inline' }, h('b', {}, '先にホーム画面に置いてください'), h('p', {}, homeScreenText())) : null,
     input, btn, msg));

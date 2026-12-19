@@ -94,7 +94,7 @@ export function subHead(title, sub, extra) {
  * 1人の単価・料金のボタン＋手打ち。other：ボタンの最後に「その他」を置き、押したときだけ手打ちの欄を出す（飲み放題のプラン）
  * el.value() で今の値（空なら ''）
  */
-export function unitPicker(app, value, onChange, prices, { other = false } = {}) {
+export function unitPicker(app, value, onChange, prices, { other = false, names = null } = {}) {
   const opts = (prices || app.settings?.eventUnitPrices || [3000, 4000, 5000]).map(Number); // prices：常連の料金（設定 regularPrices）など
   let cur = value === '' || value == null ? '' : Number(value);
   let otherOn = cur !== '' ? !opts.includes(cur) : !!other; // 手打ちの値のとき（「その他」のときは、空でも手打ちの欄を出したまま。入店の画面を描き直しても消えない）
@@ -107,7 +107,7 @@ export function unitPicker(app, value, onChange, prices, { other = false } = {})
   const paint = () => put(el,
     h('div', { class: 'grid3' }, opts.map(o => h('button', {
       type: 'button', class: 'btn pick' + (cur === o && !(other && otherOn) ? ' on' : ''), onclick: () => { cur = o; otherOn = false; inp.value = ''; paint(); onChange?.(cur); }
-    }, yen(o))),
+    }, names?.[o] ? h('span', { class: 'pick-name' }, names[o], h('br'), yen(o)) : yen(o))),
     other ? h('button', {
       type: 'button', class: 'btn pick other' + (otherOn ? ' on' : ''), 'aria-pressed': String(otherOn), onclick: () => {
         if (otherOn) return inp.focus();

@@ -172,7 +172,7 @@ export function openLateVisit(app, { date, visit = null }) {
       h('h2', {}, isNew ? `${fmtMD(date)}に組を足す` : `${label(visit)}を直す（${fmtMD(date)}）`),
       h('p', { class: 'help' }, '店長があとから直します。この日の締めの数字は自動で計算し直し、数えた現金は変えません。操作履歴に残ります。'),
       isNew ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, '種類'),
-        seg(KINDS, s.kind, k => {
+        seg(KINDS.filter(k => k !== KIND_REGULAR || visit?.kind === KIND_REGULAR), s.kind, k => {
           s.kind = k; s.unit = defaultUnit(k); s.totalTouched = false; s.total = ''; totalInput.value = '';
           paintUnit(); refresh(true);
         }, { size: 'lg' })) : null,

@@ -10,8 +10,8 @@ const S = { nomiPrice: 3000, nomiMinutes: 120, lastOrderMinutes: 30 };
 let seq = 0;
 const mkId = () => 'id' + (++seq);
 
-test('プランのボタンは 3,000円・4,000円。ノンアルは3,000円', () => {
-  assert.deepEqual(NOMI_PLANS, [3000, 4000]);
+test('プランのボタンは 4,000円（ベーシック）・3,000円（お香芽プラン）。ノンアルは3,000円', () => {
+  assert.deepEqual(NOMI_PLANS, [4000, 3000]);
   assert.equal(NOMI_NONALC_PRICE, 3000);
 });
 

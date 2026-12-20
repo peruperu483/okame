@@ -634,8 +634,6 @@ body.has-upd { --upd-h: 52px; }
 @font-face { font-family: 'OkZen'; font-weight: 700; font-display: swap; src: url('../fonts/zen-kaku-700.woff2') format('woff2'); }
 @font-face { font-family: 'OkShippori'; font-weight: 700; font-display: swap; src: url('../fonts/shippori-b1-700.woff2') format('woff2'); }
 @font-face { font-family: 'OkPlayfair'; font-weight: 600; font-style: italic; font-display: swap; src: url('../fonts/playfair-italic-600.woff2') format('woff2'); }
-.order-kinds .order-menu { border-color: #1C1C1C; background: #1C1C1C; color: #fff; font-weight: 700; }
-.order-kinds .order-menu:active { background: #000; }
 .tp { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #fff; color: #151515; font-family: 'OkZen', sans-serif; font-weight: 500; animation: tp-in .2s ease-out; }
 @keyframes tp-in { from { opacity: 0; transform: scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .tp { animation: none; } }
@@ -665,6 +663,7 @@ body.has-upd { --upd-h: 52px; }
 .tp-photo.mid { flex: 0 0 80px; height: 130px; }
 .tp-photo.small { flex: 0 0 36px; height: 56px; }
 .tp-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.tp-kind { display: none; font-size: 12px; line-height: 1.3; color: #A8182B; }
 .tp-name { font-weight: 700; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; word-break: auto-phrase; }
 .tp-sub { font-size: 12px; line-height: 1.3; color: #6B6B66; overflow-wrap: break-word; }
 .tp-price { margin-top: 4px; font-weight: 700; font-size: 21px; color: #A8182B; }
@@ -678,13 +677,39 @@ body.has-upd { --upd-h: 52px; }
 .tp-total { display: flex; align-items: baseline; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid #D5D5D5; }
 .tp-sum { font-size: 28px; }
 .tp-btns .btn { min-height: 60px; font-size: 18px; }
+/* タブレット：全部の品を1画面に出す（横向きは横5×縦4の20品まで。縦向きは横4）。分類は見出しの代わりに、カードの中に小さく書く */
 @media (min-width: 700px) {
-  .tp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .tp-card { min-height: 150px; padding: 12px 10px; }
-  .tp-card .tp-photo { flex-basis: 64px; height: 130px; }
-  .tp-name { font-size: 16px; }
-  .tp-card .tp-price { font-size: 23px; }
-  .tp-scroll { padding-left: 24px; padding-right: 24px; }
+  .tp-head { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; }
+  .tp-logo { height: 48px; }
+  .tp-tabs, .tp-cat { display: none; }
+  .tp-scroll { display: flex; flex-direction: column; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .tp-list { display: grid; flex: 1 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(104px, 1fr); gap: 8px; }
+  .tp-list > .empty { grid-column: 1 / -1; }
+  .tp-sec, .tp-grid { display: contents; }
+  .tp-card { min-height: 0; padding: 8px 10px 8px 8px; border-radius: 12px; }
+  .tp-card .tp-photo { position: relative; align-self: stretch; flex: 0 0 27%; height: auto; }
+  .tp-card .tp-photo img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  .tp-card .tp-txt { gap: 2px; }
+  .tp-kind { display: block; }
+  .tp-card .tp-price { margin-top: 2px; }
+}
+@media (min-width: 700px) and (orientation: landscape) {
+  .tp-list { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* 低い画面（10インチで表示が大きめの端末）でも、横5×縦4が1画面に入るように詰める */
+@media (min-width: 700px) and (max-height: 660px) {
+  .tp-scroll { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .tp-list { grid-auto-rows: minmax(88px, 1fr); gap: 6px; }
+  .tp-card { padding: 4px 6px; gap: 6px; }
+  .tp-card .tp-txt { gap: 0; }
+  .tp-card .tp-sub { display: none; }
+  .tp-card .tp-kind { font-size: 11px; }
+  .tp-card .tp-name { font-size: 14px; line-height: 1.25; }
+  .tp-card .tp-price { margin-top: 0; font-size: 18px; line-height: 1.3; }
+}
+@media (min-width: 700px) and (max-width: 900px) and (max-height: 660px) {
+  .tp-card .tp-kind { font-size: 10px; }
+  .tp-card .tp-name { font-size: 13px; }
 }
 @media (max-width: 699px) {
   .tp-head { gap: 10px; }

@@ -64,13 +64,14 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
     put(tabs, use.map(c => h('button', { class: 'tp-tab', 'data-id': c.id, onclick: () => jump(c.id) }, tabLabel(c.label))));
     put(list, use.length ? use.map(c => h('section', { class: 'tp-sec', 'data-cat': c.id },
       h('div', { class: 'tp-cat' }, h('h3', {}, c.label), h('span', { class: 'tp-en', lang: 'en' }, c.label_en || '')),
-      h('div', { class: 'tp-grid' }, c.items.map(card)))) : h('div', { class: 'empty' }, '品がありません。店長が「その他 → 単品メニュー」で足せます。'));
+      h('div', { class: 'tp-grid' }, c.items.map(it => card(it, c))))) : h('div', { class: 'empty' }, '品がありません。店長が「その他 → 単品メニュー」で足せます。'));
     scroll.scrollTop = top;
     spy();
   }
-  const card = it => h('button', { class: 'tp-card', 'data-id': it.id, onclick: () => ask(it) },
+  const card = (it, c) => h('button', { class: 'tp-card', 'data-id': it.id, onclick: () => ask(it) },
     menuPhoto(it),
     h('span', { class: 'tp-txt' },
+      h('span', { class: 'tp-kind' }, c.label.replace(/ウイスキー$/, '') || c.label),
       h('span', { class: 'tp-name' }, it.name),
       it.nameEn ? h('span', { class: 'tp-sub', lang: 'en' }, it.nameEn) : null,
       h('span', { class: 'tp-price num' }, yen(it.price))));

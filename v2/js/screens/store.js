@@ -484,7 +484,7 @@ export function renderStore(root, app) {
 
     /** 追加：種類を押す → その種類の金額のボタンと手打ち（金額を押すと卓に足す。種類は毎回選ぶ） */
     function orderBox() {
-      const kinds = h('div', { class: 'order-kinds' }, ORDER_BUTTONS.map(k => (k === ORDER_MENU ? h('button', { class: 'btn order-menu', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, k) : h('button', {
+      const kinds = h('div', { class: 'order-kinds' }, ORDER_BUTTONS.map(k => (k === ORDER_MENU ? h('button', { class: 'btn', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, k) : h('button', {
         class: 'btn pick' + (d.cat === k ? ' on' : ''), 'aria-pressed': String(d.cat === k),
         onclick: () => { d.cat = d.cat === k ? null : k; d.addAmt = ''; paintDetail(); }
       }, k === 'キャストドリンク' ? h('span', {}, 'キャスト', h('wbr'), 'ドリンク') : k))));

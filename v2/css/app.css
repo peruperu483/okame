@@ -851,10 +851,10 @@ body.has-upd { --upd-h: 52px; }
   .prow2 { font-size: 13px; } .prow2 .btn { padding: 0 8px; }
   .rem { font-size: 25px; }
 }
-/* 追加と受け取りの行の「直す」「消す」：間違えたときだけ使うので、枠も色もない控えめな文字（押せる広さは44pxのまま）。目立つのは「もう1杯」だけ */
+/* 追加と受け取りの行の「直す」「消す」：間違えたときだけ使うので、枠のない控えめな文字（「消す」だけ赤。押せる高さは44pxのまま）。目立つのは「もう1杯」だけ */
 .xlist .btn:not(.xmore), .plist .btn { border-color: transparent; background: none; color: var(--text2); font-size: 13px; font-weight: 500; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
 .xlist .btn:not(.xmore):active, .plist .btn:active { background: var(--bg2); }
-.xlist .btn.danger, .plist .btn.danger { padding-right: 2px; }
+.xlist .btn.danger, .plist .btn.danger { padding-right: 2px; color: #C62828; text-decoration-color: #E9B4B4; }
 /* ===== お会計票：お客さんに見せる画面（js/screens/bill.js）：メニューの紙と二重の枠 ===== */
 .pay-head { display: flex; align-items: center; gap: 8px; }
 .bill-btn { font-size: 13px; padding: 0 10px; white-space: nowrap; }

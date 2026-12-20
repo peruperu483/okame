@@ -99,7 +99,7 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
           h('div', { class: 'tp-ask-name' }, it.name),
           it.nameEn ? h('div', { class: 'tp-sub', lang: 'en' }, it.nameEn) : null,
           h('div', { class: 'tp-price num' }, yen(it.price)),
-          h('div', { class: 'tp-qty' }, h('span', { class: 'lab' }, '杯数'),
+          h('div', { class: 'tp-qty' }, h('span', { class: 'lab' }, '数'),
             stepper(1, { min: 1, max: QTY_MAX, onChange: v => { k = v; sum.textContent = yen(it.price * k); } })),
           h('div', { class: 'tp-total' }, h('span', {}, '合計'), sum))),
       h('div', { class: 'btn-row tp-btns' },

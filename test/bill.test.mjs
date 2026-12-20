@@ -16,7 +16,7 @@ test('お香芽プラン：同じ延長・同じ注文は1行にまとめ、消�
   const ext = c => ex(extensionExtra({ label: '延長（閉店まで）', price: 2000, minutes: 60 }, c));
   check({ kind: KIND_NOMI, people: 3, unitPrice: 3000, base: 9000, extras: [ext(1), ext(2), ex(menuExtra({ id: 'a', name: '山崎', price: 1600 })), ex(menuExtra({ id: 'a', name: '山崎', price: 1600 })),
     ex(orderExtra('その他飲食', 500)), ex({ ...orderExtra('ビール', 800), del: true })] },
-  [['お香芽プラン', 3000, 3, '名', 9000], ['延長（閉店まで）', 2000, 3, '名', 6000], ['山崎', 1600, 2, '杯', 3200], ['その他飲食', 500, 1, '個', 500]]);
+  [['お香芽プラン', 3000, 3, '名', 9000], ['延長（閉店まで）', 2000, 3, '名', 6000], ['山崎', 1600, 2, '', 3200], ['その他飲食', 500, 1, '', 500]]);
 });
 
 test('ベーシックとノンアル：引き算ではなく、人数ごとに分けて出す', () => {
@@ -31,7 +31,7 @@ test('イベント：単価・違う単価・合計だけ。「常連」の言�
     [['イベント', 5000, 10, '名', 50000], ['イベント', 3000, 2, '名', 6000]]);
   check({ kind: KIND_EVENT, people: 10, base: 80000, extras: [] }, [['イベント', null, null, null, 80000]]);
   check({ kind: KIND_REGULAR, people: 2, unitPrice: 2000, base: 4000, extras: [] }, [['飲み放題', 2000, 2, '名', 4000]]);
-  check({ kind: KIND_TANPIN, people: 2, base: 0, extras: [ex(orderExtra('その他', 1000, '花束'))] }, [['花束', 1000, 1, '個', 1000]]);
+  check({ kind: KIND_TANPIN, people: 2, base: 0, extras: [ex(orderExtra('その他', 1000, '花束'))] }, [['花束', 1000, 1, '', 1000]]);
 });
 
 test('前の版の記録：人数×料金で説明できないときは、内訳なしの1行', () => {

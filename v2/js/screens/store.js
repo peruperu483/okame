@@ -7,7 +7,7 @@ import {
   isUnitEvent, eventPeople, unitFix, unitLabel, isOtherUnit, otherUnitPeople, otherUnitExtra, rebaseUnit,
   nextNo, label, baseAmount, total, paidTotal, remaining, overpaid, methodSums, receive,
   timeState, timeText, liveExtras, livePays, markDeleted, extraLabel, PLANS, PLAN_NAMES, planOf, planExtension, closeAt, kindLabel,
-  ORDER_MENU, menuExtra, qtyUnit, ORDER_OTHER, orderPrices, orderExtra,
+  ORDER_MENU, menuExtra, ORDER_OTHER, orderPrices, orderExtra,
   NOMI_PLANS, NOMI_NONALC_PRICE, nomiUnit, nonAlcCount, canNonAlc, withNonAlc, nomiAmount, addsTotal, groupExtras, extraKey, QTY_MAX
 } from '../calc.js';
 import { openSheet, pickReason, seg, stepper } from '../ui.js';
@@ -450,7 +450,7 @@ export function renderStore(root, app) {
       class: 'input', type: 'number', inputmode: 'numeric', 'aria-label': '追加の金額', placeholder: '金額を入力', value: d.addAmt,
       oninput: e => { d.addAmt = e.target.value; }
     });
-    // 「追加」の欄：同じ追加（種類・名前・金額が同じ）は1行にまとめて「3個」。個数は横の欄で1〜15個から選べる（記録は1杯ずつ）
+    // 「追加」の欄：同じ追加（種類・名前・金額が同じ）は1行にまとめて、横の欄に数を出す。個数は横の欄で1〜15個から選べる（記録は1杯ずつ）
     const extras = groupExtras(v).map(g => {
       const x = g.x;
       if (isOtherUnit(x)) return h('div', { class: 'xrow xext' }, // イベントに違う単価で足した人
@@ -464,10 +464,10 @@ export function renderStore(root, app) {
       return h('div', { class: 'xrow xgrp' + (editing ? ' editing' : '') }, // 1段目：名前・1つの金額・合計　2段目：個数・直す・消す（狭い欄でもはみ出さない）
         h('span', { class: 'xlabel' }, `${extraLabel(x)}　${yen(g.unit)}`, editing ? '　← 直している' : ''),
         h('select', {
-          class: 'input xqty num', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}の${qtyUnit(x)}数`,
+          class: 'input xqty num', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}の数`,
           onchange: e => { const k = Number(e.target.value); e.target.blur(); setQty(v, g.key, k); }
-        }, Array.from({ length: Math.max(QTY_MAX, g.count) }, (_, i) => i + 1).map(k => h('option', { value: String(k), selected: k === g.count }, `${k}${qtyUnit(x)}`))),
-        h('button', { class: 'btn btn-xs xmore', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}をもう1${qtyUnit(x)}`, onclick: () => tapMore(v, g.key) }, `もう1${qtyUnit(x)}`),
+        }, Array.from({ length: Math.max(QTY_MAX, g.count) }, (_, i) => i + 1).map(k => h('option', { value: String(k), selected: k === g.count }, String(k)))),
+        h('button', { class: 'btn btn-xs xmore', 'aria-label': `${extraLabel(x)} ${yen(g.unit)}をもう1つ`, onclick: () => tapMore(v, g.key) }, '＋1'),
         h('b', { class: 'xsum num' }, yen(g.amount)),
         h('button', { class: 'btn btn-xs', onclick: () => { d.editId = x.id; d.addAmt = String(g.unit); paintDetail(); } }, '直す'),
         h('button', { class: 'btn btn-xs danger', onclick: () => delGroup(v, g.key) }, '消す'));
@@ -506,7 +506,7 @@ export function renderStore(root, app) {
     function editBox() {
       const x = liveExtras(v).find(e => e.id === d.editId);
       const cnt = x ? editTargets(v, x).length : 0;
-      return [h('div', { class: 'lab' }, `${x ? extraLabel(x) : '追加'}の金額を直す` + (cnt > 1 ? `（${cnt}${qtyUnit(x)}とも）` : '')),
+      return [h('div', { class: 'lab' }, `${x ? extraLabel(x) : '追加'}の金額を直す` + (cnt > 1 ? `（×${cnt} 全部）` : '')),
         h('div', { class: 'inline-add' }, addInput, h('button', { class: 'btn btn-primary', onclick: () => addCustom(v) }, '直す')),
         h('button', { class: 'btn btn-sm', onclick: () => { d.editId = null; d.addAmt = ''; paintDetail(); } }, '直すのをやめる')];
     }
@@ -584,7 +584,7 @@ export function renderStore(root, app) {
         const at = nowIso();
         const more = Array.from({ length: count }, () => ({ id: uuid(), ...menuExtra(item), at }));
         Object.assign(st.det, { cat: null, name: '', addAmt: '' });
-        toast(`${item.name} ${count}杯（${yen(item.price * count)}）を足しました`);
+        toast(`${item.name} ×${count}（${yen(item.price * count)}）を足しました`);
         await saveVisit(cur, { extras: [...(cur.extras || []), ...more] });
       }
     });
@@ -623,18 +623,18 @@ export function renderStore(root, app) {
     if (k > g.count) {
       const at = nowIso();
       const more = Array.from({ length: k - g.count }, () => ({ id: uuid(), ...pick(g.x, ['type', 'cat', 'name', 'menuId', 'amount']), at }));
-      toast(`${what} を${k}${qtyUnit(g.x)}にしました`);
+      toast(`${what} を ×${k} にしました`);
       await saveVisit(v, { extras: [...(v.extras || []), ...more] });
       return;
     }
     const drop = g.items.slice(k);
     if (drop.some(x => x.id === st.det.editId)) { st.det.editId = null; st.det.addAmt = ''; }
     const extras = drop.reduce((arr, x) => markDeleted(arr, x.id), v.extras || []);
-    toast(`${what} を${k}${qtyUnit(g.x)}にしました`);
+    toast(`${what} を ×${k} にしました`);
     await saveVisit(v, { extras }, { type: '追加の個数を減らす', reason: '', before: { label: extraLabel(g.x), amount: g.unit, count: g.count }, after: { label: extraLabel(g.x), amount: g.unit, count: k } });
   }
 
-  /** 「もう1杯」：同じものを1つ足す。続けて押しても、押した回数だけ順に足す */
+  /** 「＋1」：同じものを1つ足す。続けて押しても、押した回数だけ順に足す */
   let moreChain = Promise.resolve();
   function tapMore(v, key) {
     moreChain = moreChain.then(async () => {
@@ -648,7 +648,7 @@ export function renderStore(root, app) {
   async function delGroup(v, key) {
     const g0 = groupExtras(v).find(x => x.key === key);
     if (!g0) return;
-    if (g0.count >= 2 && !(await confirmSheet(`${extraLabel(g0.x)} ${yen(g0.unit)} を${g0.count}${qtyUnit(g0.x)}とも消しますか？`))) return;
+    if (g0.count >= 2 && !(await confirmSheet(`${extraLabel(g0.x)} ${yen(g0.unit)} ×${g0.count} を全部消しますか？`))) return;
     v = await liveVisit(v);
     if (!v) return;
     const g = groupExtras(v).find(x => x.key === key);

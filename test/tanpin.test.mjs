@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from './gas-mock.mjs';
-import { ORDER_MENU, menuExtra, menuSums, buildMenu, orderExtra, orderKind, extraLabel, qtyUnit, groupExtras, orderSums, markDeleted, total, QTY_MAX } from '../v2/js/calc.js';
+import { ORDER_MENU, menuExtra, menuSums, buildMenu, orderExtra, orderKind, extraLabel, groupExtras, orderSums, markDeleted, total, QTY_MAX } from '../v2/js/calc.js';
 
 const CODE = fileURLToPath(new URL('../gas/Code.gs', import.meta.url));
 const V2 = new URL('../v2/', import.meta.url);
@@ -36,14 +36,11 @@ test('はじめの品：17品・3つの分類。写真のファイルがあり�
   }
 });
 
-test('記録と明細：種類は「単品メニュー」、名前は品名。1杯ずつ残して、明細は「2杯」にまとまる', () => {
+test('記録と明細：種類は「単品メニュー」、名前は品名。1杯ずつ残して、明細は1行にまとまる', () => {
   const x = menuExtra(yamazaki);
   assert.deepEqual(x, { type: '追加', cat: ORDER_MENU, name: '山崎', menuId: 'yamazaki', amount: 1600 });
   assert.equal(orderKind(x), ORDER_MENU);
   assert.equal(extraLabel(x), '山崎');
-  assert.equal(qtyUnit(x), '杯');
-  assert.equal(qtyUnit(orderExtra('ビール', 800)), '杯'); // 飲み物は「杯」、食べ物・その他は「個」
-  assert.equal(qtyUnit(orderExtra('その他飲食', 800)), '個');
   const other = orderExtra('その他', 1600, '山崎'); // 手で「その他」に同じ名前・同じ値段を入れた分とは混ぜない
   const v = { base: 0, extras: [{ id: 'a', ...x }, { id: 'b', ...x }, { id: 'c', ...other }, { id: 'd', ...menuExtra({ ...yamazaki, price: 1700 }) }] };
   assert.deepEqual(groupExtras(v).map(g => [extraLabel(g.x), g.unit, g.count, g.amount]), [['山崎', 1600, 2, 3200], ['山崎', 1600, 1, 1600], ['山崎', 1700, 1, 1700]]);

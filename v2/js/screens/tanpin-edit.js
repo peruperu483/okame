@@ -151,7 +151,7 @@ export function renderTanpinEdit(root, app) {
         h('input', { id: 'te-name', class: 'input', type: 'text', maxlength: 40, value: d.name, oninput: e => { d.name = e.target.value; } }),
         h('label', { class: 'lab', for: 'te-en' }, '英字名（空でもOK）'),
         h('input', { id: 'te-en', class: 'input', type: 'text', maxlength: 60, value: d.nameEn, oninput: e => { d.nameEn = e.target.value; } }),
-        h('label', { class: 'lab', for: 'te-price' }, '値段（1杯・円）'),
+        h('label', { class: 'lab', for: 'te-price' }, '値段（円）'),
         h('input', { id: 'te-price', class: 'input', type: 'number', inputmode: 'numeric', min: 1, step: 1, value: d.price, oninput: e => { d.price = e.target.value; } }),
         h('div', { class: 'lab' }, '分類'), catBox),
       msg,

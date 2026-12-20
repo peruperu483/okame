@@ -360,7 +360,7 @@ body.has-upd { --upd-h: 52px; }
 .xgrp .xqty { grid-area: qty; }
 .xgrp .btn:not(.danger) { grid-area: fix; }
 .xgrp .btn.danger { grid-area: del; }
-.xgrp .btn.xmore { grid-area: more; color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.xgrp .btn.xmore { grid-area: more; min-width: 64px; font-size: 16px; color: var(--accent); border-color: var(--accent); font-weight: 700; }
 .xgrp .btn { padding: 0 10px; }
 /* 欄が広いとき（縦向き・大きい画面）は1段（行を高くしない） */
 .det-box { container-type: inline-size; }
@@ -872,11 +872,21 @@ body.has-upd { --upd-h: 52px; }
 @media (orientation: landscape) and (min-width: 800px) and (max-width: 1100px) {
   .det-panel { left: calc(var(--nav-w) + 28px); right: 28px; top: calc(var(--top-h) + var(--upd-h, 0px) + 28px); bottom: 28px; padding: 18px; }
   .det-grid { gap: 10px; } .det-box { padding: 12px; }
-  .xgrp .btn { padding: 0 7px; } .xgrp .xqty { min-width: 58px; padding: 0 18px 0 6px; background-position: right 5px center; }
+  .xgrp .btn { padding: 0 7px; } .xgrp .btn.xmore { min-width: 50px; } .xgrp .xqty { min-width: 58px; padding: 0 18px 0 6px; background-position: right 5px center; }
   .prow2 { font-size: 13px; } .prow2 .btn { padding: 0 8px; }
   .rem { font-size: 25px; }
 }
-/* 追加と受け取りの行の「直す」「消す」：間違えたときだけ使うので、枠のない控えめな文字（「消す」だけ赤。押せる高さは44pxのまま）。目立つのは「もう1杯」だけ */
+/* 欄が狭いとき（10インチの端末の横向きなど）：数・＋1・直す・消すを1段に収める。縦スクロールの棒が出て狭くなったときも */
+@container (max-width: 264px) {
+  .xgrp .btn { padding: 0 7px; } .xgrp .btn.xmore { min-width: 50px; }
+  .xgrp .xqty { min-width: 58px; padding: 0 18px 0 6px; background-position: right 5px center; }
+}
+@container (max-width: 230px) {
+  .xgrp { column-gap: 2px; }
+  .xgrp .btn { padding: 0 2px; } .xgrp .btn.xmore { min-width: 44px; }
+  .xgrp .xqty { min-width: 46px; padding: 0 14px 0 3px; background-position: right 3px center; }
+}
+/* 追加と受け取りの行の「直す」「消す」：間違えたときだけ使うので、枠のない控えめな文字（「消す」だけ赤。押せる高さは44pxのまま）。目立つのは「＋1」だけ */
 .xlist .btn:not(.xmore), .plist .btn { border-color: transparent; background: none; color: var(--text2); font-size: 13px; font-weight: 500; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; }
 .xlist .btn:not(.xmore):active, .plist .btn:active { background: var(--bg2); }
 .xlist .btn.danger, .plist .btn.danger { padding-right: 2px; color: #C62828; text-decoration-color: #E9B4B4; }

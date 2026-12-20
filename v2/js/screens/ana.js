@@ -28,9 +28,9 @@ function menuCard(menu, note) {
   const sec = h('section', { class: 'dcard' }, h('h2', {}, '単品メニュー（品ごと）'));
   if (!menu || !menu.length) { sec.append(h('div', { class: 'small muted2' }, menu ? 'まだありません' : note)); return sec; }
   const sum = menu.reduce((a, o) => a + o.amount, 0), cnt = menu.reduce((a, o) => a + o.count, 0);
-  sec.append(h('div', { class: 'small muted2' }, `合計 ${cnt}杯・${yen(sum)}`),
+  sec.append(h('div', { class: 'small muted2' }, `合計 ${yen(sum)}・${cnt}件`),
     ...menu.map(o => h('div', { class: 'brow' },
-      h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, o.name), h('span', { class: 'pct' }, `${o.count}杯`), h('b', { class: 'num amt' }, yen(o.amount))),
+      h('div', { class: 'brow-top' }, h('span', { class: 'grow' }, o.name), h('span', { class: 'pct' }, `${o.count}件`), h('b', { class: 'num amt' }, yen(o.amount))),
       h('div', { class: 'bar' }, h('div', { class: 'bar-in', style: { width: pct(o.amount, sum) + '%' } })))));
   return sec;
 }

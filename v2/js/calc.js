@@ -252,9 +252,6 @@ export function orderExtra(kind, amount, name = '') {
 
 /** 単品メニューの品を卓に足す記録（1杯分） */
 export const menuExtra = item => ({ type: EXTRA_ADD, cat: ORDER_MENU, name: String(item.name || '').slice(0, 40), menuId: item.id, amount: n(item.price) });
-/** 数の数え方：飲み物は「杯」、食べ物・その他は「個」 */
-const CUP_KINDS = [ORDER_MENU, 'ビール', '日本酒', 'キャストドリンク'];
-export const qtyUnit = x => (CUP_KINDS.includes(orderKind(x)) ? '杯' : '個');
 
 /** 精算済みの組の単品メニューを、品ごとに数える（売上の多い順）：[{ id, name, amount, count }]。品名は新しい記録のもの */
 export function menuSums(visits) {
@@ -365,7 +362,7 @@ export function billLines(v, s) {
   const map = new Map(); // 同じ料金の延長は1行にまとめる
   groupExtras(v).filter(g => !isOtherUnit(g.x)).forEach(g => {
     const x = g.x;
-    if (g.add) return map.set(g.key, { ...row(extraLabel(x), g.unit, g.count, qtyUnit(x)) });
+    if (g.add) return map.set(g.key, { ...row(extraLabel(x), g.unit, g.count, '') });
     const nm = x.label || EXTRA_EXT;
     if (!(n(x.count) > 0) || n(x.unit) * n(x.count) !== n(x.amount)) return map.set(g.key, { name: nm, amount: g.amount });
     const k = `延長|${nm}|${n(x.unit)}`, cur = map.get(k);

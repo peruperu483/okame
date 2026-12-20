@@ -9,6 +9,10 @@ import { loadMenu, pullMenu, menuPhoto } from '../menu.js';
 // 狭い画面で折り返すなら「・」のあとか「ウイスキー」の前で
 const tabLabel = s => s.replace(/・/g, '・|').replace('ウイスキー', '|ウイスキー').split('|').filter(Boolean).flatMap((t, i) => (i ? [h('wbr'), t] : [t]));
 
+// 長い品名は、言葉の途中（「マー／ク」など）でなく、区切りのよいところで折り返す。ほかの品は空白で折り返す
+// （正規表現の後読み「?<=」は、古いiPadのSafariで画面ごと動かなくなるので使わない）
+const nameParts = s => s.replace(/(メーカーズ)(マーク)/, '$1|$2').replace(/(グレン)(フィディック|リベット)/, '$1|$2').split('|').flatMap((t, i) => (i ? [h('wbr'), t] : [t]));
+
 /**
  * @param {{tableName: string, onAdd: (item: object, count: number) => Promise<void>, onClose?: () => void}} o
  * @returns {() => void} 閉じる
@@ -17,11 +21,12 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
   const tabs = h('div', { class: 'tp-tabs', role: 'group', 'aria-label': '分類' });
   const list = h('div', { class: 'tp-list' }, h('div', { class: 'empty' }, '読み込んでいます…'));
   const scroll = h('div', { class: 'tp-scroll' }, list);
+  const legend = h('div', { class: 'tp-legend', 'aria-hidden': 'true' }); // 横向きは見出しを出さないので、分類は色の点で見分ける
   const root = h('div', { class: 'tp', role: 'dialog', 'aria-modal': 'true', 'aria-label': '単品メニュー' },
     h('header', { class: 'tp-head' },
       h('img', { class: 'tp-logo', src: './menu/images/logo_okame_white.png', alt: 'お香芽' }),
       h('div', { class: 'tp-title' }, h('span', { class: 'tp-script', 'aria-hidden': 'true' }, 'A la carte'), h('h2', {}, '単品メニュー')),
-      h('span', { class: 'grow' }),
+      h('span', { class: 'grow' }), legend,
       h('span', { class: 'tp-table' }, tableName),
       h('button', { class: 'btn tp-close', onclick: () => close() }, '× 閉じる')),
     tabs, scroll);
@@ -72,19 +77,20 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
     const top = scroll.scrollTop;
     const use = cats.filter(c => c.items.length);
     put(tabs, use.map(c => h('button', { class: 'tp-tab', 'data-id': c.id, onclick: () => jump(c.id) }, tabLabel(c.label))));
-    put(list, use.length ? use.map(c => h('section', { class: 'tp-sec', 'data-cat': c.id },
+    put(legend, use.map((c, i) => h('span', { class: 'tp-k' + i % 3 }, h('i', { class: 'tp-dot' }), c.label.replace(/ウイスキー$/, '') || c.label)));
+    put(list, use.length ? use.map((c, i) => h('section', { class: 'tp-sec tp-k' + i % 3, 'data-cat': c.id, style: `--rows:${Math.ceil(c.items.length / 4)}` },
       h('div', { class: 'tp-cat' }, h('h3', {}, c.label), h('span', { class: 'tp-en', lang: 'en' }, c.label_en || '')),
-      h('div', { class: 'tp-grid' }, c.items.map(it => card(it, c))))) : h('div', { class: 'empty' }, '品がありません。店長が「その他 → 単品メニュー」で足せます。'));
+      h('div', { class: 'tp-grid' }, c.items.map(card)))) : h('div', { class: 'empty' }, '品がありません。店長が「その他 → 単品メニュー」で足せます。'));
     scroll.scrollTop = top;
     spy();
   }
-  const card = (it, c) => h('button', { class: 'tp-card', 'data-id': it.id, onclick: () => ask(it) },
+  const card = it => h('button', { class: 'tp-card', 'data-id': it.id, onclick: () => ask(it) },
     menuPhoto(it),
     h('span', { class: 'tp-txt' },
-      h('span', { class: 'tp-kind' }, c.label.replace(/ウイスキー$/, '') || c.label),
-      h('span', { class: 'tp-name' }, it.name),
+      h('span', { class: 'tp-name' }, nameParts(it.name)),
       it.nameEn ? h('span', { class: 'tp-sub', lang: 'en' }, it.nameEn) : null,
-      h('span', { class: 'tp-price num' }, yen(it.price))));
+      h('span', { class: 'tp-price num' }, yen(it.price))),
+    h('i', { class: 'tp-dot', 'aria-hidden': 'true' }));
 
   /** こちらを追加しますか？：杯数（はじめは1）と合計 */
   function ask(it) {

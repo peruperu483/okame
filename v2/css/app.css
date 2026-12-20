@@ -388,8 +388,8 @@ body.has-upd { --upd-h: 52px; }
 .prow2 { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .prow2 .btn { padding: 0 10px; }
 .prow2 .grow { min-width: 0; }
-.methods { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1.05fr); gap: 6px; } /* 「キャッシュレス」が枠に収まる幅にする */
-.methods .btn { padding: 0 2px; font-size: 15px; white-space: nowrap; }
+.methods { display: grid; grid-template-columns: auto auto auto; gap: 6px; } /* 幅は字の長さに合わせる（「キャッシュレス」が枠からはみ出さないように） */
+.methods .btn { padding: 0 4px; font-size: 15px; white-space: nowrap; }
 .pay-msg { font-size: 14px; padding: 8px 10px; border-radius: 10px; }
 .pay-msg.good { color: var(--accent); background: var(--accent-weak); }
 .pay-msg.bad { color: var(--err); background: var(--err-bg); }
@@ -882,6 +882,9 @@ body.has-upd { --upd-h: 52px; }
   .xgrp .xqty { min-width: 58px; padding: 0 18px 0 6px; background-position: right 5px center; }
 }
 @container (max-width: 230px) {
+  .order-kinds .btn { padding: 0 4px; font-size: 14px; line-height: 1.25; white-space: normal; word-break: keep-all; }
+  .ext-btns .btn { padding: 2px 4px; } .ext-sub span { font-size: 11px; }
+  .methods { grid-template-columns: 1fr 1fr; } .methods .m-long { grid-column: 1 / -1; order: 1; }
   .xgrp { column-gap: 2px; }
   .xgrp .btn { padding: 0 2px; } .xgrp .btn.xmore { min-width: 44px; }
   .xgrp .xqty { min-width: 46px; padding: 0 14px 0 3px; background-position: right 3px center; }

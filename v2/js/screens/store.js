@@ -487,10 +487,10 @@ export function renderStore(root, app) {
 
     /** 追加：種類を押す → その種類の金額のボタンと手打ち（金額を押すと卓に足す。種類は毎回選ぶ） */
     function orderBox() {
-      const kinds = h('div', { class: 'order-kinds' }, ORDER_BUTTONS.map(k => (k === ORDER_MENU ? h('button', { class: 'btn', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, k) : h('button', {
+      const kinds = h('div', { class: 'order-kinds' }, ORDER_BUTTONS.map(k => (k === ORDER_MENU ? h('button', { class: 'btn', 'aria-haspopup': 'dialog', onclick: () => showMenu(v) }, h('span', {}, '単品', h('wbr'), 'メニュー')) : h('button', {
         class: 'btn pick' + (d.cat === k ? ' on' : ''), 'aria-pressed': String(d.cat === k),
         onclick: () => { d.cat = d.cat === k ? null : k; d.addAmt = ''; paintDetail(); }
-      }, k === 'キャストドリンク' ? h('span', {}, 'キャスト', h('wbr'), 'ドリンク') : k))));
+      }, k === 'キャストドリンク' ? h('span', {}, 'キャスト', h('wbr'), 'ドリンク') : k === 'その他飲食' ? h('span', {}, 'その他', h('wbr'), '飲食') : k))));
       if (!d.cat) return kinds;
       const prices = orderPrices(S(), d.cat);
       return [kinds,
@@ -531,7 +531,7 @@ export function renderStore(root, app) {
         h('span', { class: 'grow' }, `${i + 1}回目・${p.method}`), h('b', { class: 'num' }, yen(p.amount)),
         h('button', { class: 'btn btn-xs danger', onclick: () => delPay(v, p) }, '消す')))) : null,
       h('div', { class: 'methods' }, METHODS.map(m => h('button', {
-        class: 'btn pick' + (d.method === m ? ' on' : ''), onclick: () => { d.method = m; d.msg = ''; d.bad = false; paintDetail(); }
+        class: 'btn pick' + (d.method === m ? ' on' : '') + (m === 'キャッシュレス' ? ' m-long' : ''), onclick: () => { d.method = m; d.msg = ''; d.bad = false; paintDetail(); }
       }, m))),
       payInput, msgEl, recvBtn);
 

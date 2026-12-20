@@ -175,21 +175,6 @@ export const paidTotal = v => livePays(v).reduce((a, p) => a + n(p.amount), 0);
 export const remaining = v => Math.max(0, total(v) - paidTotal(v));
 export const overpaid = v => Math.max(0, paidTotal(v) - total(v));
 
-/**
- * 割り勘：残りの金額を人数で割る。{ each: 1人の金額, last: 最後の人の金額 }
- * 割り切れないときは100円単位で切り上げ、最後の人が少なくなる（レジに1円玉・10円玉を置かないため）。金額が小さいときは10円・1円単位
- */
-export function splitShare(amount, people) {
-  const a = Math.max(0, Math.round(n(amount))), c = Math.max(1, Math.floor(n(people)));
-  if (a % c === 0) return { each: a / c, last: a / c };
-  for (const unit of [100, 10, 1]) {
-    const each = Math.ceil(a / c / unit) * unit;
-    if (each * (c - 1) < a) return { each, last: a - each * (c - 1) };
-  }
-  const each = Math.floor(a / c); // 1人あたりがごく小さいとき：切り捨てて、端数は最後の人
-  return { each, last: a - each * (c - 1) };
-}
-
 /** 受け取りを支払い方法ごとに足す（スプシの列 現金・キャッシュレス・ポイント） */
 export function methodSums(pays) {
   const sum = m => live(pays).filter(p => p.method === m).reduce((a, p) => a + n(p.amount), 0);
@@ -352,6 +337,41 @@ export function groupExtras(v) {
     map.set(k, g);
   }
   return [...map.values()];
+}
+/**
+ * お客さんに見せる明細：入店の金額（プラン・イベント）と、足したもの。店の中だけの言葉（「常連」など）は出さない
+ * 合計は必ず total(v) と同じ。人数×料金で説明できない金額（前の版の記録など）は、内訳なしの1行にする
+ * @returns {{name: string, unit?: number, count?: number, suffix?: string, amount: number}[]}
+ */
+export function billLines(v, s) {
+  const row = (name, unit, count, suffix) => ({ name, unit, count, suffix, amount: unit * count });
+  const people = n(v.people);
+  let base = [], want = n(v.base), name = v.kind;
+  if (v.kind === KIND_NOMI) {
+    const u = nomiUnit(v, s), na = nonAlcCount(v);
+    name = (PLANS.find(p => p.price === u) || {}).name || KIND_NOMI;
+    want += liveExtras(v).filter(x => x.type === EXTRA_NONALC).reduce((a, x) => a + n(x.amount), 0);
+    base = [row(name, u, people - na, '名'), row('ノンアルコール', NOMI_NONALC_PRICE, na, '名')];
+  } else if (v.kind === KIND_REGULAR) {
+    name = KIND_NOMI;
+    base = [row(name, regularUnit(v), people, '名')];
+  } else if (isUnitEvent(v)) {
+    const other = liveExtras(v).filter(isOtherUnit);
+    want += other.reduce((a, x) => a + n(x.amount), 0);
+    base = [row(name, n(v.unitPrice), eventPeople(v) - otherUnitPeople(v), '名'), ...other.map(x => row(name, n(x.unit), n(x.delta), '名'))];
+  }
+  base = base.filter(l => l.count);
+  if (base.some(l => l.count < 0) || base.reduce((a, l) => a + l.amount, 0) !== want) base = want ? [{ name, amount: want }] : [];
+  const map = new Map(); // 同じ料金の延長は1行にまとめる
+  groupExtras(v).filter(g => !isOtherUnit(g.x)).forEach(g => {
+    const x = g.x;
+    if (g.add) return map.set(g.key, { ...row(extraLabel(x), g.unit, g.count, qtyUnit(x)) });
+    const nm = x.label || EXTRA_EXT;
+    if (!(n(x.count) > 0) || n(x.unit) * n(x.count) !== n(x.amount)) return map.set(g.key, { name: nm, amount: g.amount });
+    const k = `延長|${nm}|${n(x.unit)}`, cur = map.get(k);
+    map.set(k, row(nm, n(x.unit), n(x.count) + (cur ? cur.count : 0), '名'));
+  });
+  return [...base, ...map.values()];
 }
 export const QTY_MAX = 15; // 個数の選択肢（1〜15個。それより多く足したときは、その数まで出す）
 

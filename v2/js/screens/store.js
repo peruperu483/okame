@@ -1,5 +1,5 @@
 // 店内：左に入店、右に店内の組（通常／イベントの2ページ）。
-// カードをタップすると、その卓が店内の欄いっぱいに広がる（左が追加、右が会計）
+// カードをタップすると、その卓が入店と店内の上に、ふわっと浮いて出る（注文・追加・会計の3つの欄）。後ろはぼかす
 import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, fmtHM, addDays, eventEndAt } from '../bizday.js';
 import {
@@ -8,11 +8,12 @@ import {
   nextNo, label, baseAmount, total, paidTotal, remaining, overpaid, methodSums, receive,
   timeState, timeText, liveExtras, livePays, markDeleted, extraLabel, PLANS, PLAN_NAMES, planOf, planExtension, closeAt, kindLabel,
   ORDER_MENU, menuExtra, qtyUnit, ORDER_OTHER, orderPrices, orderExtra,
-  NOMI_PLANS, NOMI_NONALC_PRICE, nomiUnit, nonAlcCount, canNonAlc, withNonAlc, nomiAmount, addsTotal, groupExtras, extraKey, QTY_MAX, splitShare
+  NOMI_PLANS, NOMI_NONALC_PRICE, nomiUnit, nonAlcCount, canNonAlc, withNonAlc, nomiAmount, addsTotal, groupExtras, extraKey, QTY_MAX
 } from '../calc.js';
 import { openSheet, pickReason, seg, stepper } from '../ui.js';
 import { unitPicker, eventEndPicker } from './common.js';
 import { openTanpin } from './tanpin.js';
+import { openBill } from './bill.js';
 
 // 卓の「追加」のボタンの並び（2列×3段。2026-12-20 林）：単品メニュー・ビール／日本酒・その他飲食／キャストドリンク・その他
 const ORDER_BUTTONS = [ORDER_MENU, 'ビール', '日本酒', 'その他飲食', 'キャストドリンク', ORDER_OTHER];
@@ -360,7 +361,7 @@ export function renderStore(root, app) {
     const cur = await editableVisit(v);
     if (!cur) return;
     const before = eventPeople(cur);
-    if (d < 0 && before > 0 && before - otherUnitPeople(cur) <= 0) { toast('残りは違う単価で足した人です。卓の「足したもの」から消してください', 'err'); return; }
+    if (d < 0 && before > 0 && before - otherUnitPeople(cur) <= 0) { toast('残りは違う単価で足した人です。卓の「追加」から消してください', 'err'); return; }
     if (d < 0 && before <= 0) { toast('0人より少なくはできません', 'err'); return; }
     await saveVisit(cur, { extras: [...(cur.extras || []), { id: uuid(), type: EXTRA_PEOPLE, delta: d, amount: 0, at: nowIso() }] },
       { type: 'イベントの人数を変える', reason: '', before: { people: before }, after: { people: before + d } });
@@ -376,11 +377,12 @@ export function renderStore(root, app) {
     popAnim = totalEl.animate([{ transform: 'none' }, { transform: 'scale(1.24)', offset: 0.3 }, { transform: 'scale(.96)', offset: 0.65 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
   }
   let closeMenu = null; // 単品メニューを開いているとき、それを閉じる
+  let bill = null; // お客さんに見せる「お会計票」を開いているとき
 
   function openDetail(id, cardEl) {
     if (panel) return;
     st.openId = id;
-    st.det = { cat: null, name: '', addAmt: '', editId: null, method: '現金', payAmt: '', split: null, splitLeft: 0, msg: '', bad: false };
+    st.det = { cat: null, name: '', addAmt: '', editId: null, method: '現金', payAmt: '', msg: '', bad: false };
     totalEl = h('div', { class: 'num' });
     lastTotal = null;
     back = h('div', { class: 'det-back', onclick: closeDetail });
@@ -388,16 +390,15 @@ export function renderStore(root, app) {
     area.append(back, panel);
     paintDetail();
     if (reduceMotion()) return;
-    const to = panel.getBoundingClientRect(), from = cardEl.getBoundingClientRect();
-    const fromT = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
-    panel.animate([{ transform: fromT, opacity: 0.5 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    panel.animate([{ transform: 'translateY(44px) scale(.93)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.9,.25,1)' }); // 下からふわっと浮き上がる
     back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
   }
 
   function closeDetail() {
     if (!panel) return;
-    const p = panel, b = back, id = st.openId;
+    const p = panel, b = back;
     closeMenu?.();
+    bill?.close();
     panel = back = null;
     st.openId = st.det = null;
     // 閉じかけの卓は触れないようにする。画面が裏に回ると動きが止まることがあるので、動きが終わらなくても消す
@@ -407,14 +408,7 @@ export function renderStore(root, app) {
     const done = () => { if (removed) return; removed = true; p.remove(); b.remove(); };
     setTimeout(done, 300);
     if (reduceMotion()) return done();
-    const cardEl = area.querySelector(`.gcard[data-id="${CSS.escape(id)}"]`);
-    const from = p.getBoundingClientRect();
-    let toT = 'scale(.3)';
-    if (cardEl) {
-      const c = cardEl.getBoundingClientRect();
-      toT = `translate(${c.left - from.left}px, ${c.top - from.top}px) scale(${c.width / from.width}, ${c.height / from.height})`;
-    }
-    p.animate([{ transform: 'none', opacity: 1 }, { transform: toT, opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
+    p.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(28px) scale(.96)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
     b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
   }
 
@@ -446,17 +440,14 @@ export function renderStore(root, app) {
     const t = timeState(v, S());
     const rem = remaining(v);
     const tot = total(v), before = lastTotal;
-    if (before != null && tot !== before) { // 合計が変わったら、割り勘はやり直し。お知らせの「残り」も古くなるので消す
-      if (d.split) Object.assign(d, { split: null, payAmt: '' });
-      d.msg = '';
-    }
+    if (before != null && tot !== before) d.msg = ''; // 合計が変わったら、お知らせの「残り」は古くなるので消す
 
     // --- 追加 ---
     const addInput = h('input', {
       class: 'input', type: 'number', inputmode: 'numeric', 'aria-label': '追加の金額', placeholder: '金額を入力', value: d.addAmt,
       oninput: e => { d.addAmt = e.target.value; }
     });
-    // 足したもの：同じ追加（種類・名前・金額が同じ）は1行にまとめて「3個」。個数は横の欄で1〜15個から選べる（記録は1杯ずつ）
+    // 「追加」の欄：同じ追加（種類・名前・金額が同じ）は1行にまとめて「3個」。個数は横の欄で1〜15個から選べる（記録は1杯ずつ）
     const extras = groupExtras(v).map(g => {
       const x = g.x;
       if (isOtherUnit(x)) return h('div', { class: 'xrow xext' }, // イベントに違う単価で足した人
@@ -479,14 +470,17 @@ export function renderStore(root, app) {
         h('button', { class: 'btn btn-xs danger', onclick: () => delGroup(v, g.key) }, '消す'));
     });
     const plan = planOf(v, S());
-    const addBox = h('div', { class: 'det-box' },
-      h('h3', {}, '追加'),
-      d.editId ? editBox() : orderBox(), // 種類のボタンはいつも上（足したものが増えても位置が変わらない）
+    // 3つの欄：注文（押すボタン）・追加（足したもの）・会計。別々の欄なので、足したものが増えてもボタンの位置は変わらない
+    const orderCol = h('div', { class: 'det-box det-order' },
+      h('h3', {}, '注文'),
+      d.editId ? editBox() : orderBox(),
       v.kind === KIND_NOMI || v.kind === KIND_REGULAR ? [h('div', { class: 'lab' }, '延長（1人）'), // どちらのボタンもいつも押せる
         h('div', { class: 'ext-btns' },
           h('button', { class: 'btn ext-main', onclick: () => addExtension(v, 'close') }, h('span', {}, '閉店まで'), h('b', { class: 'num' }, yen(plan.ext))),
-          h('button', { class: 'btn ext-sub', onclick: () => addExtension(v, 'hour') }, h('span', {}, '閉店まで', h('wbr'), '1時間以内'), h('b', { class: 'num' }, yen(plan.extHour))))] : null,
-      extras.length ? [h('div', { class: 'lab' }, '足したもの'), h('div', { class: 'xlist' }, extras)] : null);
+          h('button', { class: 'btn ext-sub', onclick: () => addExtension(v, 'hour') }, h('span', {}, '閉店まで', h('wbr'), '1時間以内'), h('b', { class: 'num' }, yen(plan.extHour))))] : null);
+    const addBox = h('div', { class: 'det-box det-list' },
+      h('h3', {}, '追加'),
+      extras.length ? h('div', { class: 'xlist' }, extras) : h('div', { class: 'xnone' }, 'まだありません'));
 
     /** 追加：種類を押す → その種類の金額のボタンと手打ち（金額を押すと卓に足す。種類は毎回選ぶ） */
     function orderBox() {
@@ -517,7 +511,7 @@ export function renderStore(root, app) {
     // --- 会計 ---
     const payInput = h('input', {
       class: 'input', type: 'number', inputmode: 'numeric', 'aria-label': '受け取る金額', placeholder: '空欄なら全額', value: d.payAmt,
-      oninput: e => { d.payAmt = e.target.value; d.split = null; d.msg = ''; msgEl.hidden = true; recvBtn.textContent = recvLabel(); }
+      oninput: e => { d.payAmt = e.target.value; d.msg = ''; msgEl.hidden = true; recvBtn.textContent = recvLabel(); }
     });
     const recvLabel = () => (rem === 0 ? '0円で退店する' : `${d.method}で受け取る（${yen(d.payAmt === '' ? rem : Number(d.payAmt) || 0)}）`);
     const recvBtn = h('button', { class: 'btn btn-primary btn-recv', onclick: () => doReceive(v) }, recvLabel());
@@ -525,11 +519,11 @@ export function renderStore(root, app) {
     const msgEl = h('div', { class: 'pay-msg ' + (d.bad || over ? 'bad' : 'good'), role: 'status' }, over ? `受け取り済みが合計より ${yen(over)} 多くなっています。受け取りを消して直してください。` : d.msg);
     msgEl.hidden = !(d.msg || over);
     const pays = livePays(v);
-    const payBox = h('div', { class: 'det-box' },
-      h('h3', {}, '会計'),
+    const payBox = h('div', { class: 'det-box det-pay' },
+      h('div', { class: 'pay-head' }, h('h3', {}, '会計'), h('span', { class: 'grow' }),
+        tot > 0 ? h('button', { class: 'btn btn-xs bill-btn', 'aria-haspopup': 'dialog', onclick: () => showBill(v) }, 'お会計票') : null),
       h('div', { class: 'row-between' }, h('span', {}, '受け取り済み'), h('b', { class: 'num' }, yen(paidTotal(v)))),
-      h('div', { class: 'row-between rem-row' }, h('span', { class: 'rem-l' }, '残り',
-        rem > 0 && Number(v.people) >= 2 ? h('button', { class: 'btn btn-xs split-btn', onclick: () => openSplit(v) }, '割り勘') : null), h('span', { class: 'rem num' }, yen(rem))),
+      h('div', { class: 'row-between rem-row' }, h('span', {}, '残り'), h('span', { class: 'rem num' }, yen(rem))),
       pays.length ? h('div', { class: 'plist' }, pays.map((p, i) => h('div', { class: 'prow2' },
         h('span', { class: 'grow' }, `${i + 1}回目・${p.method}`), h('b', { class: 'num' }, yen(p.amount)),
         h('button', { class: 'btn btn-xs danger', onclick: () => delPay(v, p) }, '消す')))) : null,
@@ -554,11 +548,12 @@ export function renderStore(root, app) {
         v.kind === KIND_EVENT ? h('div', { class: 'det-ev' }, isUnitEvent(v) ? null : h('div', { class: 'det-people' }, v.people + '名'), eventAdj(v)) : h('div', { class: 'det-people' }, v.people + '名'),
         h('span', { class: 'grow' }),
         h('div', { class: 'det-total' }, h('div', { class: 'lab' }, '合計'), totalEl)),
-      h('div', { class: 'det-grid' }, addBox, payBox));
+      h('div', { class: 'det-grid' }, orderCol, addBox, payBox));
     if (keep.some(Boolean)) ignoreScrollUntil = Date.now() + 200;
     if (keep[0]) panel.scrollTop = keep[0];
     panel.querySelectorAll('.det-box').forEach((b, i) => { if (keep[i + 1]) b.scrollTop = keep[i + 1]; });
     if (before != null && tot > before) popTotal();
+    bill?.paint(v); // 見せているあいだに別の端末で足しても、同じ金額にそろえる
   }
 
   // --- 追加の操作 ---
@@ -743,32 +738,11 @@ export function renderStore(root, app) {
   }
 
   // --- 会計の操作 ---
-  /** 割り勘：残りを人数で割って、1人分を受け取る金額の欄に入れる。受け取るたびに、次の人の分が入る */
-  function openSplit(v) {
-    const rem = remaining(v);
-    const people = st.det.splitLeft || Math.max(1, (Number(v.people) || 1) - livePays(v).length); // 途中なら残りの人数。初めてなら、もう払った人の分を引いておく
-    let c = people;
-    const res = h('div', { class: 'split-res', role: 'status' });
-    const paint = () => {
-      const s = splitShare(rem, c);
-      put(res, h('div', { class: 'ext-sum num' }, `1人 ${yen(s.each)}`), h('div', { class: 'small muted2 num' }, s.last !== s.each ? `最後の人 ${yen(s.last)}` : ''));
-    };
-    paint();
-    openSheet(close => [
-      h('h2', {}, `割り勘　残り ${yen(rem)}`),
-      h('div', { class: 'split-n' }, stepper(c, { min: 1, max: Math.max(99, people), onChange: k => { c = k; paint(); } }), h('span', {}, '人')),
-      res,
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: close }, 'やめる'),
-        h('button', {
-          class: 'btn btn-primary', onclick: () => {
-            close();
-            if (!panel || st.openId !== v.id) return;
-            const { each } = splitShare(rem, c);
-            Object.assign(st.det, { split: c > 1 ? { each, left: c } : null, splitLeft: c, payAmt: c > 1 ? String(each) : '', msg: '', bad: false });
-            paintDetail();
-          }
-        }, '決める'))
-    ]);
+  /** お会計票：お客さんに見せる、明細と合計だけの画面 */
+  function showBill(v) {
+    if (bill || !panel) return;
+    bill = openBill(app, { onClose: () => { bill = null; } });
+    bill.paint(v);
   }
 
   async function doReceive(v) {
@@ -780,16 +754,13 @@ export function renderStore(root, app) {
     const pays = r.pay ? [...(v.pays || []), { id: uuid(), ...r.pay, at: nowIso() }] : (v.pays || []);
     d.payAmt = '';
     const left = remaining(v) - (r.pay?.amount || 0);
-    const sp = d.split && --d.split.left > 0 ? d.split : (d.split = null); // 割り勘の途中なら、次の人の分を入れておく（最後の人は空欄＝残りの全額）
-    if (d.splitLeft > 1) d.splitLeft--; // 途中で追加があっても、残りの人数は覚えておく
-    if (sp && sp.left > 1 && sp.each < left) d.payAmt = String(sp.each);
     if (r.finished) {
       closeDetail();
       await saveVisit(v, { pays, status: ST_OUT, outAt: nowIso() });
       toast(`${label(v)} 精算完了・退店しました` + (r.change > 0 ? `（お釣り ${yen(r.change)}）` : ''));
       return;
     }
-    d.msg = `${r.pay.method} ${yen(r.pay.amount)} を受け取りました。残り ${yen(left)}` + (sp ? `（あと${sp.left}人）` : '');
+    d.msg = `${r.pay.method} ${yen(r.pay.amount)} を受け取りました。残り ${yen(left)}`;
     d.bad = false;
     await saveVisit(v, { pays });
   }
@@ -797,7 +768,7 @@ export function renderStore(root, app) {
   async function delPay(v, p) {
     v = await liveVisit(v);
     if (!v) return;
-    Object.assign(st.det, { msg: '', split: null, splitLeft: 0, payAmt: '' });
+    Object.assign(st.det, { msg: '', payAmt: '' });
     await saveVisit(v, { pays: markDeleted(v.pays, p.id) }, { type: '受け取りを消す', reason: '', before: p });
   }
 

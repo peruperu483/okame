@@ -10,7 +10,7 @@ const FILES = [
   './js/screens/settings.js', './js/screens/pin.js', './js/screens/more.js', './js/screens/common.js',
   './js/screens/store.js', './js/screens/today.js', './js/screens/plan.js', './js/screens/ana.js',
   './js/screens/kintai.js', './js/screens/shiire.js', './js/screens/kotei.js', './js/screens/cashout.js', './js/screens/lateedit.js',
-  './js/screens/tanpin.js', './js/screens/tanpin-edit.js', './menu/menu.json',
+  './js/screens/tanpin.js', './js/screens/bill.js', './js/screens/tanpin-edit.js', './menu/menu.json',
   './fonts/zen-kaku-500.woff2', './fonts/zen-kaku-700.woff2', './fonts/shippori-b1-700.woff2', './fonts/playfair-italic-600.woff2',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];

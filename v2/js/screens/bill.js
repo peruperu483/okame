@@ -1,6 +1,7 @@
 // お会計票：お客さんに見せる画面（卓の「会計」から開く）：明細と合計だけを、画面いっぱいに出す
-// 見るだけ。押せるのは「戻る」だけ。卓の名前（覚え書きのことがある）・ほかの組・今日の売上は出さない
+// 見るだけ。閉じるのは「戻る」か、上に払う（お客さんがさわって閉じないよう、空いているところを押しても閉じない）。卓の名前（覚え書きのことがある）・ほかの組・今日の売上は出さない
 import { h, put, yen } from '../util.js';
+import { swipeUpToClose } from '../swipe.js';
 import { billLines, total, paidTotal, remaining } from '../calc.js';
 
 /**
@@ -36,5 +37,6 @@ export function openBill(app, { onClose } = {}) {
       paid ? h('div', { class: 'bl-paid num' }, h('span', {}, `お支払い済み ${yen(paid)}`), h('b', {}, `残り ${yen(rem)}`)) : null);
   }
   document.body.append(root);
+  swipeUpToClose(root, root, close, { grip: '.bl-head' });
   return { paint, close };
 }

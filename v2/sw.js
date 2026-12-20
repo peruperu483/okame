@@ -1,12 +1,12 @@
 // 通信が切れてもアプリを開けるように、画面のファイルを端末に置いておく。
 // 画面のファイルを変えたら VERSION を上げる（上げないと古い画面が出続ける）。
 // GAS（script.google.com）への通信はここでは扱わない。
-const VERSION = 'v0.26.1';
+const VERSION = 'v0.27.0';
 const CACHE = 'okame-' + VERSION;
 const FILES = [
   './', './index.html', './config.js', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/update.js', './js/util.js', './js/bizday.js', './js/store.js', './js/api.js', './js/sync.js', './js/auth.js',
-  './js/calc.js', './js/ui.js', './js/menu.js',
+  './js/calc.js', './js/ui.js', './js/swipe.js', './js/menu.js',
   './js/screens/settings.js', './js/screens/pin.js', './js/screens/more.js', './js/screens/common.js',
   './js/screens/store.js', './js/screens/today.js', './js/screens/plan.js', './js/screens/ana.js',
   './js/screens/kintai.js', './js/screens/shiire.js', './js/screens/kotei.js', './js/screens/cashout.js', './js/screens/lateedit.js',

@@ -1,7 +1,8 @@
 // 画面で使い回す部品：下から出るパネル・切り替えボタン・理由を選ぶ・人数の増減
 import { h } from './util.js';
+import { swipeUpToClose } from './swipe.js';
 
-/** パネルを開く。build(close) が中身を返す。戻り値は close。外側を押しても閉じる */
+/** パネルを開く。build(close) が中身を返す。戻り値は close。外側を押しても、上に払っても閉じる */
 export function openSheet(build, { wide = false, onClose } = {}) {
   const sheet = h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' });
   const overlay = h('div', { class: 'overlay' }, sheet);
@@ -10,6 +11,7 @@ export function openSheet(build, { wide = false, onClose } = {}) {
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   sheet.append(...[build(close)].flat(Infinity).filter(Boolean));
   document.body.append(overlay);
+  swipeUpToClose(overlay, sheet, close, { grip: '.sheet > h2' });
   return close;
 }
 

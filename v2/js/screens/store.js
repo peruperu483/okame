@@ -13,6 +13,7 @@ import {
 import { openSheet, pickReason, seg, stepper } from '../ui.js';
 import { unitPicker, eventEndPicker } from './common.js';
 import { openTanpin } from './tanpin.js';
+import { swipeUpToClose } from '../swipe.js';
 import { openBill } from './bill.js';
 
 // 卓の「追加」のボタンの並び（2列×3段。2026-12-20 林）：単品メニュー・ビール／日本酒・その他飲食／キャストドリンク・その他
@@ -385,16 +386,18 @@ export function renderStore(root, app) {
     st.det = { cat: null, name: '', addAmt: '', editId: null, method: '現金', payAmt: '', msg: '', bad: false };
     totalEl = h('div', { class: 'num' });
     lastTotal = null;
-    back = h('div', { class: 'det-back', onclick: closeDetail });
+    back = h('div', { class: 'det-back', onclick: () => closeDetail() });
     panel = h('div', { class: 'det-panel', role: 'dialog' });
     area.append(back, panel);
+    swipeUpToClose(panel, panel, () => closeDetail(true), { grip: '.det-head' });
     paintDetail();
     if (reduceMotion()) return;
     panel.animate([{ transform: 'translateY(44px) scale(.93)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.9,.25,1)' }); // 下からふわっと浮き上がる
     back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
   }
 
-  function closeDetail() {
+  /** @param {boolean} swiped 上に払って、もう見えなくなっている（沈む動きはしない） */
+  function closeDetail(swiped = false) {
     if (!panel) return;
     const p = panel, b = back;
     closeMenu?.();
@@ -408,8 +411,8 @@ export function renderStore(root, app) {
     const done = () => { if (removed) return; removed = true; p.remove(); b.remove(); };
     setTimeout(done, 300);
     if (reduceMotion()) return done();
-    p.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(28px) scale(.96)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
-    b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    if (!swiped) p.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(28px) scale(.96)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
+    b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = done;
   }
 
   /** 保存（合計と支払い方法ごとの受け取りも一緒に直す）。計算は端末の最新の行から */
@@ -542,7 +545,7 @@ export function renderStore(root, app) {
         BADGE[t.kind] ? h('span', { class: 'sbadge ' + t.kind }, BADGE[t.kind]) : null,
         h('span', { class: 'grow' }),
         h('button', { class: 'btn btn-sm', onclick: () => editGroup(v) }, '直す'),
-        h('button', { class: 'btn btn-sm', onclick: closeDetail }, '× 閉じる')),
+        h('button', { class: 'btn btn-sm', onclick: () => closeDetail() }, '× 閉じる')),
       h('div', { class: 'det-sum' + (v.kind === KIND_EVENT ? ' ev' : '') },
         h('div', {}, h('div', { class: 'det-time' }, timeText(v, t)), h('div', { class: 'det-meta' }, metaLine(v))),
         v.kind === KIND_EVENT ? h('div', { class: 'det-ev' }, isUnitEvent(v) ? null : h('div', { class: 'det-people' }, v.people + '名'), eventAdj(v)) : h('div', { class: 'det-people' }, v.people + '名'),
@@ -914,10 +917,13 @@ export function renderStore(root, app) {
   // ほかの端末（店長のスマホなど）の変更を取り込む。開きっぱなしの端末が古いままにならないように
   const pullAll = () => Promise.all([app.sync.pull('visits', addDays(day(), -3), day()), app.sync.pull('events', day(), day())]).catch(() => {});
   const pullTimer = setInterval(pullAll, 30e3);
+  // 卓を広げているあいだは、上の帯と左（下）のメニューの空いているところを押しても閉じる（卓の外側が細い端末でも押しやすく）
+  const onBar = e => { if (panel && e.target.closest?.('.topbar, .nav') && !e.target.closest('button, a')) closeDetail(); };
+  document.addEventListener('click', onBar);
   const onVisible = () => { if (!document.hidden) pullAll(); };
   document.addEventListener('visibilitychange', onVisible);
   paintEntry();
   load();
   pullAll();
-  return () => { closeMenu?.(); offChange(); clearInterval(timer); clearInterval(idleTimer); clearInterval(pullTimer); document.removeEventListener('visibilitychange', onVisible); };
+  return () => { document.removeEventListener('click', onBar); closeMenu?.(); offChange(); clearInterval(timer); clearInterval(idleTimer); clearInterval(pullTimer); document.removeEventListener('visibilitychange', onVisible); };
 }

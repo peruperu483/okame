@@ -3,6 +3,7 @@
 import { h, put, yen } from '../util.js';
 import { QTY_MAX } from '../calc.js';
 import { openSheet, stepper } from '../ui.js';
+import { swipeUpToClose } from '../swipe.js';
 import { loadMenu, pullMenu, menuPhoto } from '../menu.js';
 
 // 狭い画面で折り返すなら「・」のあとか「ウイスキー」の前で
@@ -57,6 +58,15 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
     if (cur) setTab(cur.dataset.cat);
   }
   scroll.addEventListener('scroll', spy, { passive: true });
+  // 空いているところを押したら閉じる。カードのすぐそば（すきま）は、押しまちがいなので何もしない
+  scroll.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    const near = [...list.querySelectorAll('.tp-card')].some(c => {
+      const r = c.getBoundingClientRect();
+      return e.clientX > r.left - 16 && e.clientX < r.right + 16 && e.clientY > r.top - 16 && e.clientY < r.bottom + 16;
+    });
+    if (!near) close();
+  });
 
   function paint(cats) {
     const top = scroll.scrollTop;
@@ -119,6 +129,7 @@ export function openTanpin(app, { tableName, onAdd, onClose }) {
   }
   const off = app.sync.onChange(t => { if (t === 'menu') load(); });
   document.body.append(root);
+  swipeUpToClose(root, root, close, { grip: '.tp-head' });
   load();
   pullMenu(app).catch(() => {});
   return close;

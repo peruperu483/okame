@@ -448,7 +448,19 @@ body.has-upd { --upd-h: 52px; }
 .drow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #F0E8DC; }
 .drow-time { width: 52px; flex-shrink: 0; font-size: 14px; color: var(--text2); }
 .drow-main { flex-grow: 1; min-width: 0; }
-.drow-name { font-weight: 700; }
+.drow-name { display: block; font-weight: 700; }
+/* 精算済みの行：押すと内訳 */
+.drow-open { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 0; border: none; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; }
+.drow-open:active { background: var(--bg2); }
+.drow-open .small { display: block; }
+.drow-more { flex-shrink: 0; margin-left: -4px; font-size: 22px; line-height: 1; color: var(--text2); }
+.vd-list { margin-top: 14px; border-top: 1px solid var(--line); }
+.vd-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.vd-name { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.vd-qty { color: var(--text2); font-size: 14px; white-space: nowrap; }
+.vd-total { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 0 6px; font-size: 18px; }
+.vd-total b { font-size: 26px; }
+.vd-pays { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; color: var(--text2); }
 .subform { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--bg2); border-radius: 12px; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

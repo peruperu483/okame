@@ -1,12 +1,12 @@
 // 今日（ダッシュボード）
-// 売上・来客・いま店内 → 支払い方法・種類 → 精算済みの組（店内に戻す）・レジの出し入れ・閉店とレジ締め
+// 売上・来客・いま店内 → 支払い方法・種類 → 精算済みの組（押すと内訳。店内に戻す）・レジの出し入れ・閉店とレジ締め
 import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso, fmtHM, addDays } from '../bizday.js';
 import {
   KINDS, METHODS, ST_IN, ST_OUT, ST_DEL, MOVE_IN, MOVE_OUT, MOVE_COLLECT, MOVE_PETTY_PAY,
-  label, kindLabel, payLabel, total, methodSums, unitLabel, livePays, markAllDeleted, daySummary, pct, registerCalc, registerEffect, moveLabel, validateMove, closingIsStale
+  label, kindLabel, payLabel, total, billLines, methodSums, unitLabel, livePays, markAllDeleted, daySummary, pct, registerCalc, registerEffect, moveLabel, validateMove, closingIsStale
 } from '../calc.js';
-import { pickReason } from '../ui.js';
+import { pickReason, openSheet } from '../ui.js';
 import { fmtMD, mountCountdown } from './common.js';
 import { canUseLines, cashOutEditor, saveCashOut, editCashOut, pettyCard } from './cashout.js';
 import { lateEditState, openLateVisit } from './lateedit.js';
@@ -134,14 +134,39 @@ export function renderToday(root, app) {
       late ? h('div', { class: 'late-add' },
         h('button', { class: 'btn btn-sm', onclick: () => openLateVisit(app, { date: st.date }) }, '＋ この日に組を足す')) : null,
       done.length ? done.map(v => h('div', { class: 'drow' },
-        h('div', { class: 'drow-time num' }, v.outAt ? fmtHM(v.outAt) : ''),
-        h('div', { class: 'drow-main' },
-          h('div', { class: 'drow-name' }, `${label(v)}　${v.people}名`),
-          h('div', { class: 'small muted2' }, (v.kind === '常連' ? unitLabel(v) : `${kindLabel(v, app.settings)}` + (unitLabel(v, app.settings) ? `（${unitLabel(v, app.settings)}）` : '')) + `・${payLabel(v)}`)),
-        h('b', { class: 'num' }, yen(total(v))),
+        h('button', { class: 'drow-open', 'aria-haspopup': 'dialog', 'aria-label': `${label(v)}の内訳を見る`, onclick: () => showDetail(v, canEdit) },
+          h('span', { class: 'drow-time num' }, v.outAt ? fmtHM(v.outAt) : ''),
+          h('span', { class: 'drow-main' },
+            h('span', { class: 'drow-name' }, `${label(v)}　${v.people}名`),
+            h('span', { class: 'small muted2' }, kindText(v) + `・${payLabel(v)}`)),
+          h('b', { class: 'num' }, yen(total(v))),
+          h('span', { class: 'drow-more', 'aria-hidden': 'true' }, '›')),
         late ? h('button', { class: 'btn btn-xs', onclick: () => openLateVisit(app, { date: st.date, visit: v }) }, '直す') : null,
         canEdit ? h('button', { class: 'btn btn-xs', onclick: () => undo(v) }, '店内に戻す') : null))
         : h('div', { class: 'muted2 pad' }, 'まだ退店した組はありません'));
+  }
+
+  const kindText = v => (v.kind === '常連' ? unitLabel(v) : `${kindLabel(v, app.settings)}` + (unitLabel(v, app.settings) ? `（${unitLabel(v, app.settings)}）` : ''));
+
+  /** 精算済みの組の内訳（見るだけ）：入店の金額と足したもの（お会計票と同じ並び。合計と必ず合う）・受け取った分 */
+  function showDetail(v, canEdit) {
+    const pays = livePays(v);
+    const line = l => h('div', { class: 'vd-line' },
+      h('span', { class: 'vd-name' }, l.name),
+      h('span', { class: 'vd-qty num' }, l.count ? `${yen(l.unit)} × ${l.count}${l.suffix || ''}` : ''),
+      h('b', { class: 'num' }, yen(l.amount)));
+    const lines = billLines(v, S() || {});
+    openSheet(close => [
+      h('h2', {}, `${label(v)}　${v.people}名`),
+      h('div', { class: 'small muted2' }, kindText(v) + (v.inAt ? `・入店 ${fmtHM(v.inAt)}` : '') + (v.outAt ? ` → 退店 ${fmtHM(v.outAt)}` : '')),
+      h('div', { class: 'vd-list' }, lines.length ? lines.map(line) : h('div', { class: 'muted2 pad' }, '注文はありません')),
+      h('div', { class: 'vd-total' }, h('span', {}, '合計'), h('b', { class: 'num' }, yen(total(v)))),
+      pays.length ? h('div', { class: 'vd-pays' }, pays.map((p, i) => h('div', { class: 'row-between' },
+        h('span', {}, pays.length > 1 ? `${i + 1}回目・${p.method}` : p.method), h('span', { class: 'num' }, yen(p.amount))))) : null,
+      h('div', { class: 'btn-row' },
+        canEdit ? h('button', { class: 'btn', onclick: () => { close(); undo(v); } }, '店内に戻す') : null,
+        h('button', { class: 'btn btn-primary', onclick: close }, '閉じる'))
+    ]);
   }
 
   async function undo(v) {

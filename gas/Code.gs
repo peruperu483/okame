@@ -6,7 +6,7 @@
  * - 画面を直してもGASを貼り替えなくて済むように、記録は「表の名前とID」で汎用に扱う
  */
 
-var APP_VERSION = '0.24.0';
+var APP_VERSION = '0.25.0';
 var TZ = 'Asia/Tokyo';
 
 // ===== 表の定義 =====
@@ -55,6 +55,7 @@ var TABLES = {
   // 出金は「出した額（金額）→ 内訳」（仕入れ・スタッフ・小口・戻す）。前の版の出金（内訳なし）は全額が仕入れ。
   // GASが、内訳の仕入れを仕入れ（レジから／小口から）に、スタッフへの支払いを勤怠（手打ち）に写す（消すと写した行も消す）
   // 小口現金の残高 ＝ 設定 pettyCashStart ＋ 出金の内訳の「小口」− 小口から払う − 小口からレジへ（画面の calc.js で数える）
+  // 設定 pettyCashFrom（数え始める日）があれば、その日より前の出し入れは数えない（pettyCashStart はその日の朝の金額）
   cashMoves: {
     sheet: 'レジの出し入れ', read: 'open', write: 'staff', dateKey: 'bizDate',
     cols: [
@@ -170,6 +171,7 @@ var DEFAULT_SETTINGS = {
   // 月のタブのシフトのプルダウン：列2・列3・列4の選択肢。列5は、店長とスタッフと「店休日」
   shiftColumnChoices: [['店休日', '岡本', '加奈'], ['加奈', '優輝'], ['優輝']],
   pettyCashStart: 0, // 小口現金の最初の残高（わかったら店長が入れる。入れるまでは0から数える）
+  pettyCashFrom: '', // 小口現金を数え始める日（YYYY-MM-DD）。この日より前の出し入れは残高に数えない。空なら全部数える
   eventUnitPrices: [3000, 4000, 5000], // イベントの1人の単価のボタン（予定と入店）
   regularPrices: [1500, 2000, 2500], // 常連の1人の料金のボタン（入店）。金額＝1人の料金×人数
   eventDurations: [120, 180, 240], // イベントの入店で「時間指定」のボタン（分）。終わりの予定＝入店の時刻＋この時間
@@ -206,7 +208,8 @@ var SETTING_LABELS = {
   managerName: '店長の名前（シフトの選び方に出る）',
   monthlyTargets: '月ごとの売上目標（月 → 円）',
   shiftColumnChoices: '月のタブのシフトのプルダウン（列2・列3・列4の選択肢）',
-  pettyCashStart: '小口現金の最初の残高（円）',
+  pettyCashStart: '小口現金の最初の残高（円。数え始める日の朝の金額）',
+  pettyCashFrom: '小口現金を数え始める日（この日より前の出し入れは数えない。空なら全部）',
   eventUnitPrices: 'イベントの1人の単価のボタン（円）',
   regularPrices: '常連の1人の料金のボタン（円）',
   eventDurations: 'イベントの時間のボタン（分。入店で「時間指定」を選んだとき）',
@@ -2627,6 +2630,7 @@ function saveSettings_(incoming, ctx) {
     } else if (!sameKind_(DEFAULT_SETTINGS[k], v)) {
       fail_('bad_setting', '設定「' + (SETTING_LABELS[k] || k) + '」の形が違います。');
     }
+    if (k === 'pettyCashFrom' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail_('bad_setting', '設定「' + SETTING_LABELS[k] + '」は日付で入れてください。');
     var row = [k, SETTING_LABELS[k] || '', JSON.stringify(v), nowIso_()];
     if (stored[k]) sh.getRange(stored[k].row, 1, 1, 4).setValues([row]);
     else appendRows_(sh, [row], [['@', '@', '@', '@']]);

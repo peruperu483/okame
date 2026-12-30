@@ -5,7 +5,7 @@ import { h, put, toast, uuid, yen } from '../util.js';
 import { nowIso } from '../bizday.js';
 import {
   LINE_BUY, LINE_STAFF, LINE_PETTY, LINE_BACK, MOVE_OUT, MOVE_PETTY_PAY, MOVE_PETTY_BACK, ST_DEL,
-  checkLines, lineLabel, moveLines, moveLabel, pettyEffect, pettyBalance
+  checkLines, lineLabel, moveLines, moveLabel, pettyEffect, pettyBalance, pettyMoves
 } from '../calc.js';
 import { openSheet } from '../ui.js';
 import { fmtMD } from './common.js';
@@ -132,7 +132,8 @@ export function editCashOut(app, m) {
 /** 今日の画面の「小口現金」の欄。moves は全期間の出し入れ */
 export function pettyCard(app, { moves, day, canEdit }) {
   const start = Number(app.settings?.pettyCashStart) || 0;
-  const bal = pettyBalance(moves, start);
+  const from = app.settings?.pettyCashFrom || ''; // 数え始める日（この日より前の出し入れは数えない）
+  const bal = pettyBalance(moves, start, from);
   return [
     h('h2', {}, '小口現金'),
     h('div', { class: 'row-between' }, h('span', {}, '残高'), h('b', { class: 'num big20' }, yen(bal))),
@@ -140,7 +141,7 @@ export function pettyCard(app, { moves, day, canEdit }) {
     canEdit ? h('div', { class: 'grid2' },
       h('button', { class: 'btn btn-sm', onclick: () => pettyPay(app, day) }, '小口から払う'),
       h('button', { class: 'btn btn-sm', onclick: () => pettyBack(app, day, bal) }, '小口からレジに戻す')) : null,
-    h('button', { class: 'linkbtn', onclick: () => pettyList(app, moves, start) }, '入った・出た記録を見る')
+    h('button', { class: 'linkbtn', onclick: () => pettyList(app, moves, start, from) }, '入った・出た記録を見る')
   ];
 }
 
@@ -192,12 +193,12 @@ function pettyBack(app, day, bal) {
   });
 }
 
-function pettyList(app, moves, start) {
-  const rows = moves.filter(m => m.status !== ST_DEL && pettyEffect(m) !== 0)
+function pettyList(app, moves, start, from) {
+  const rows = pettyMoves(moves, from).filter(m => pettyEffect(m) !== 0)
     .sort((a, b) => String(b.bizDate).localeCompare(String(a.bizDate)) || String(b.at).localeCompare(String(a.at)));
   openSheet(close => [
     h('h2', {}, '小口現金の記録'),
-    h('div', { class: 'row-between' }, h('span', {}, '残高'), h('b', { class: 'num' }, yen(pettyBalance(moves, start)))),
+    h('div', { class: 'row-between' }, h('span', {}, '残高'), h('b', { class: 'num' }, yen(pettyBalance(moves, start, from)))),
     rows.length ? rows.map(m => {
       const e = pettyEffect(m);
       const canDel = m.type !== MOVE_OUT && app.canEdit('cashMoves', m.bizDate);
@@ -213,7 +214,7 @@ function pettyList(app, moves, start) {
           }
         }, '消す') : null);
     }) : h('div', { class: 'muted2 pad' }, 'まだ記録はありません'),
-    h('div', { class: 'small muted2' }, `最初の残高 ${yen(start)}`),
+    h('div', { class: 'small muted2' }, from ? `${fmtMD(from).slice(0, -3)} の朝 ${yen(start)} から数えています` : `最初の残高 ${yen(start)}`),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: close }, '閉じる'))
   ]);
 }

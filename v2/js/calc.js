@@ -455,9 +455,12 @@ export function pettyEffect(m) {
   return 0;
 }
 
-/** 小口現金の残高 ＝ 最初の残高（設定。入れるまでは0）＋ 入った分 − 出た分 */
-export function pettyBalance(moves, start = 0) {
-  return n(start) + active(moves).reduce((a, m) => a + pettyEffect(m), 0);
+/** 小口の残高に数える出し入れ（消したものを除き、数え始める日 from（設定 pettyCashFrom。空なら全部）から） */
+export const pettyMoves = (moves, from = '') => active(moves).filter(m => !from || String(m.bizDate || '') >= from);
+
+/** 小口現金の残高 ＝ 最初の残高（設定。数え始める日の朝の金額。入れるまでは0）＋ その日から入った分 − 出た分 */
+export function pettyBalance(moves, start = 0, from = '') {
+  return n(start) + pettyMoves(moves, from).reduce((a, m) => a + pettyEffect(m), 0);
 }
 
 /** 内訳の1行の表示：「仕入れ（飲食物・酒屋）」「スタッフへの支払い（一日ママ）」「小口へ」「レジに戻す」 */

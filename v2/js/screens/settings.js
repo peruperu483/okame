@@ -4,6 +4,7 @@ import { monthLabel } from './common.js';
 import { fmtDuration, EVENT_DURATIONS } from '../bizday.js';
 import { PLANS, ORDER_KINDS, orderPrices } from '../calc.js';
 import { renderPinGate } from './pin.js';
+import { verGte } from './cashout.js';
 
 const STAFF_TABLES = [
   ['visits', '来客・会計'], ['closings', '閉店・レジ締め'], ['days', 'シフトの実績・開店時の現金'], ['cashMoves', 'レジの出し入れ'],
@@ -111,7 +112,11 @@ function renderForm(root, app) {
     card('レジの回収と小口現金',
       swOnOff('バイトも、オーナーの回収を入れられる', () => draft.staffCanCollect !== false, x => { draft.staffCanCollect = x; }),
       num('小口現金の最初の残高', () => draft.pettyCashStart, x => { draft.pettyCashStart = x; }, '円',
-        'アプリで使い始める前に、小口にあった金額。'),
+        '数え始める日の朝に、小口にあった金額。'),
+      verGte(app.serverVersion, '0.25.0')
+        ? field('小口現金を数え始める日', 'この日より前の小口の出し入れは、残高に数えません。空なら全部数えます。',
+          h('input', { class: 'input', type: 'date', value: draft.pettyCashFrom || '', oninput: e => { draft.pettyCashFrom = e.target.value; dirty(); } }))
+        : h('div', { class: 'small muted2' }, '「数え始める日」は、GASを 0.25.0 に貼り替えると出ます。')
       ),
 
     card('バイトに見せる範囲',

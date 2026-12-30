@@ -11,7 +11,7 @@ import { fmtMD, mountCountdown } from './common.js';
 import { canUseLines, cashOutEditor, saveCashOut, editCashOut, pettyCard } from './cashout.js';
 import { lateEditState, openLateVisit } from './lateedit.js';
 
-const PETTY_FROM = '2026-10-01'; // 小口現金の残高を数えるために読む範囲の始め
+const PETTY_FROM = '2026-10-01'; // 小口現金の残高を数えるために読む範囲の始め（設定の「数え始める日」があれば、その日から）
 
 const KIND_KEY = { '飲み放題': 'nomi', '常連': 'regular', '単品': 'tanpin', 'イベント': 'event' };
 const METHOD_KEY = { '現金': 'cash', 'キャッシュレス': 'cashless', 'ポイント': 'point' };
@@ -25,6 +25,7 @@ export function renderToday(root, app) {
   const realDay = () => app.bizDate();
   const day = () => st.date || realDay(); // st.date：前の営業日・過ぎた日を見ているときだけ入る
   const from = () => addDays(day(), -31); // 開店時の現金を引き継ぐために、前の締めを探す範囲
+  const pettyFrom = () => [PETTY_FROM, app.settings?.pettyCashFrom || ''].sort()[1]; // 小口の出し入れを読む始め（遅いほう）
   const st = {
     visits: [], moves: [], closings: [], dayRow: null, staff: [],
     date: null, stale: [], membersKey: null,
@@ -409,7 +410,7 @@ export function renderToday(root, app) {
     const real = realDay();
     const recent = await app.store.listRows('visits', addDays(real, -3), real); // 前の営業日の未締めに気づくため、3日前から読む
     st.visits = day() >= addDays(real, -3) ? recent.filter(v => v.bizDate === day()) : await app.store.listRows('visits', day(), day()); // 過ぎた日を見ているとき
-    st.allMoves = await app.store.listRows('cashMoves', [PETTY_FROM, from()].sort()[0], real); // 小口現金の残高は全期間で数える
+    st.allMoves = await app.store.listRows('cashMoves', [pettyFrom(), from()].sort()[0], real); // 小口現金の残高は数え始める日から数える
     st.moves = st.allMoves.filter(m => m.bizDate >= from());
     st.closings = await app.store.listRows('closings', from(), real);
     st.stale = [];
@@ -442,6 +443,6 @@ export function renderToday(root, app) {
   cd.refresh();
   load();
   pullAll();
-  app.sync.pull('cashMoves', PETTY_FROM, realDay()).catch(() => {}); // 小口現金の残高のため、前の分も1回だけ読む
+  app.sync.pull('cashMoves', pettyFrom(), realDay()).catch(() => {}); // 小口現金の残高のため、前の分も1回だけ読む
   return () => { offChange(); clearInterval(timer); clearInterval(cdTimer); cd.destroy(); document.removeEventListener('visibilitychange', onVisible); };
 }

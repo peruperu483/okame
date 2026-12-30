@@ -38,6 +38,11 @@ test('レジ：出した額だけ減る（レジに戻した分は減らない�
   assert.equal(pettyBalance(moves), 22 - 500 - 300);
   assert.equal(pettyBalance(moves, 5000), 5000 + 22 - 500 - 300);
   assert.equal(pettyBalance([...moves.slice(0, 1), { ...moves[1], status: '削除' }]), 0);
+  // 数え始める日：その日より前の出し入れは数えない（最初の残高はその日の朝の金額）
+  const later = [...moves, mv('2027-01-02', '小口から払う', 400, '2027-01-02T19:00:00+09:00', { lines: [L('g', '仕入れ', 400, { category: '飲食物' })] })];
+  assert.equal(pettyBalance(later, 7000, '2027-01-01'), 7000 - 400);
+  assert.equal(pettyBalance(later, 7000, ''), 7000 + 22 - 500 - 300 - 400);
+  assert.equal(pettyBalance(later, 7000, '2026-11-01'), 7000 + 22 - 500 - 300 - 400); // その日の分は数える
   assert.equal(moveLabel(moves[1]), 'レジから出した：仕入れ（飲食物）・小口へ');
   assert.equal(moveLabel(moves[4]), '出金・飲食物');
 });
@@ -92,6 +97,12 @@ test('GAS：前の版の表（「内訳」の列がない）でも、送られ�
   assert.equal(env.call('bootstrap').settings.pettyCashStart, 0);
   env.call('saveSettings', { mgrToken, settings: { pettyCashStart: 12345 } });
   assert.equal(env.call('bootstrap').settings.pettyCashStart, 12345);
+  assert.equal(env.call('bootstrap').settings.pettyCashFrom, '');
+  env.call('saveSettings', { mgrToken, settings: { pettyCashFrom: '2027-01-01' } });
+  assert.equal(env.call('bootstrap').settings.pettyCashFrom, '2027-01-01');
+  assert.equal(env.call('saveSettings', { mgrToken, settings: { pettyCashFrom: '1月1日' } }).code, 'bad_setting');
+  env.call('saveSettings', { mgrToken, settings: { pettyCashFrom: '' } }); // 空に戻せる（全部数える）
+  assert.equal(env.call('bootstrap').settings.pettyCashFrom, '');
   assert.ok(env.call('bootstrap').version.localeCompare('0.18.0', undefined, { numeric: true }) >= 0); // 内訳を受け取れる版（画面はこれを見て入力を切り替える）
   // 店長モードが自動で終わるまでの分（初期10分）も、設定で変えられる
   assert.equal(env.call('bootstrap').settings.mgrIdleMinutes, 10);
